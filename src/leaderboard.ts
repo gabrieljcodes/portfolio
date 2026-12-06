@@ -104,7 +104,13 @@ export async function fetchAllLeaderboards(): Promise<AllLeaderboards | null> {
     clearTimeout(timer);
     if (!res.ok) return null;
     const data = (await res.json()) as { games?: Partial<AllLeaderboards> };
-    if (!data.games || !data.games.neondrift || !data.games.invaders || !data.games.breaker) return null;
+    if (
+      !data.games ||
+      !data.games.neondrift ||
+      !data.games.invaders ||
+      !data.games.breaker ||
+      !data.games.guitar
+    ) return null;
     return data.games as AllLeaderboards;
   } catch {
     return null;
@@ -114,6 +120,7 @@ export async function fetchAllLeaderboards(): Promise<AllLeaderboards | null> {
 export async function startVerifiedRun(
   nick: string,
   game: PlayableGameId,
+  song?: number,
 ): Promise<VerifiedRunSession | null> {
   const clean = sanitizeNick(nick);
   if (!isValidNick(clean)) return null;
@@ -126,7 +133,7 @@ export async function startVerifiedRun(
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({ nick: clean, game }),
+      body: JSON.stringify({ nick: clean, game, ...(song !== undefined ? { song } : {}) }),
       signal: ctrl.signal,
     });
     clearTimeout(timer);

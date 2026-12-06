@@ -1,5 +1,5 @@
-export type PlayableGameId = 'neondrift' | 'invaders' | 'breaker';
-export type CabinetId = PlayableGameId | 'soon';
+export type PlayableGameId = 'neondrift' | 'invaders' | 'breaker' | 'guitar';
+export type CabinetId = PlayableGameId;
 
 export type CabinetMeta = {
   id: CabinetId;
@@ -52,21 +52,21 @@ export const CABINETS: readonly CabinetMeta[] = [
     hiKey: 'breaker_hi',
   },
   {
-    id: 'soon',
+    id: 'guitar',
     num: '04',
-    icon: '🕹️',
-    title: 'NEXT CABINET',
-    year: '???',
-    jp: '準備中',
-    accent: '#9b5de5',
-    accent2: '#ff9e00',
-    playable: false,
-    hiKey: '',
+    icon: '🎸',
+    title: "SYNTH HERO '84",
+    year: "'84",
+    jp: 'シンセヒーロー',
+    accent: '#f43f5e',
+    accent2: '#38bdf8',
+    playable: true,
+    hiKey: 'guitar_hi',
   },
 ] as const;
 
-export const PLAYABLE_GAME_IDS: readonly PlayableGameId[] = ['neondrift', 'invaders', 'breaker'];
+export const PLAYABLE_GAME_IDS: readonly PlayableGameId[] = ['neondrift', 'invaders', 'breaker', 'guitar'];
 
 export function isPlayableGameId(v: unknown): v is PlayableGameId {
-  return v === 'neondrift' || v === 'invaders' || v === 'breaker';
+  return v === 'neondrift' || v === 'invaders' || v === 'breaker' || v === 'guitar';
 }

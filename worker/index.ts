@@ -7,9 +7,10 @@ import {
   type ReplayVerificationResult,
 } from '../shared/sim';
 import { verifyBreakerReplay, verifyInvadersReplay } from '../shared/arcade-sims';
+import { verifyGuitarReplay } from '../shared/guitar-sim';
 
-type GameId = 'neondrift' | 'invaders' | 'breaker';
-const VALID_GAMES: readonly GameId[] = ['neondrift', 'invaders', 'breaker'];
+type GameId = 'neondrift' | 'invaders' | 'breaker' | 'guitar';
+const VALID_GAMES: readonly GameId[] = ['neondrift', 'invaders', 'breaker', 'guitar'];
 
 interface ScoreRow {
   nick: string;
@@ -47,7 +48,7 @@ const MAX_BODY_BYTES = 96 * 1024;
 
 function parseGameId(raw: unknown): GameId | null {
   if (raw === undefined || raw === null || raw === '') return 'neondrift';
-  if (raw === 'neondrift' || raw === 'invaders' || raw === 'breaker') return raw;
+  if (raw === 'neondrift' || raw === 'invaders' || raw === 'breaker' || raw === 'guitar') return raw;
   return null;
 }
 
@@ -84,6 +85,7 @@ function verifyForGame(
 ): ReplayVerificationResult {
   if (gameId === 'invaders') return verifyInvadersReplay(seed, ticks, inputs);
   if (gameId === 'breaker') return verifyBreakerReplay(seed, ticks, inputs);
+  if (gameId === 'guitar') return verifyGuitarReplay(seed, ticks, inputs);
   return verifyReplay(seed, ticks, inputs);
 }
 
@@ -230,9 +232,9 @@ export class LeaderboardDO extends DurableObject {
       return json({ error: 'Payload too large.' }, 413);
     }
 
-    let body: { nick?: unknown; game?: unknown };
+    let body: { nick?: unknown; game?: unknown; song?: unknown };
     try {
-      body = (await request.json()) as { nick?: unknown; game?: unknown };
+      body = (await request.json()) as { nick?: unknown; game?: unknown; song?: unknown };
     } catch {
       return json({ error: 'Invalid JSON body.' }, 400);
     }
@@ -256,7 +258,12 @@ export class LeaderboardDO extends DurableObject {
     );
 
     const runId = crypto.randomUUID();
-    const seed = randomSeed();
+    let seed = randomSeed();
+    if (gameId === 'guitar') {
+      const sRaw = Number(body.song ?? 0);
+      const songIdx = sRaw === 1 ? 1 : sRaw === 2 ? 2 : 0;
+      seed = ((seed & ~3) | songIdx) >>> 0;
+    }
 
     this.ctx.storage.sql.exec(
       'INSERT INTO active_runs_v2 (run_id, game_id, nick_key, seed, started_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?)',

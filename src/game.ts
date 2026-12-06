@@ -10,6 +10,8 @@ import {
   SynthInvadersWorld,
   type ArcadeGameWorld,
 } from './arcade-games';
+import { SynthHeroWorld } from './guitar-world';
+import { GUITAR_SONGS, type SongId } from '../shared/guitar-sim';
 import {
   getStoredNick,
   isValidNick,
@@ -248,7 +250,9 @@ export class NeonDriftGame {
   private clock = new THREE.Clock();
 
   private activeGame: PlayableGameId = 'neondrift';
-  private extraWorlds: Partial<Record<'invaders' | 'breaker', ArcadeGameWorld>> = {};
+  private extraWorlds: Partial<Record<'invaders' | 'breaker' | 'guitar', ArcadeGameWorld>> = {};
+  private selectedSong: SongId = 0;
+  private guitarMuted = false;
 
   private car!: PlayerCarRig;
   private terrainU!: Record<string, THREE.IUniform>;
@@ -265,6 +269,7 @@ export class NeonDriftGame {
   private keys = new Set<string>();
   private touchSteer = 0;
   private touchNitro = false;
+  private touchFrets = [false, false, false, false];
 
   private initialized = false;
   private active = false;
@@ -289,6 +294,7 @@ export class NeonDriftGame {
     neondrift: loadHi('neondrift'),
     invaders: loadHi('invaders'),
     breaker: loadHi('breaker'),
+    guitar: loadHi('guitar'),
   };
   private camZ = 8.5;
   private shake = 0;
@@ -312,6 +318,7 @@ export class NeonDriftGame {
   private titleLogoMain!: HTMLElement;
   private titleLogoYear!: HTMLElement;
   private titleHint!: HTMLElement;
+  private songPicker!: HTMLElement;
   private touchBoostBtn!: HTMLElement;
   private overScore!: HTMLElement;
   private overBest!: HTMLElement;
@@ -341,6 +348,7 @@ export class NeonDriftGame {
     this.titleLogoMain = root.querySelector('#g-logo-main')!;
     this.titleLogoYear = root.querySelector('#g-logo-year')!;
     this.titleHint = root.querySelector('#g-hint')!;
+    this.songPicker = root.querySelector('#g-song-picker')!;
     this.touchBoostBtn = root.querySelector('#g-boost')!;
     this.overScore = root.querySelector('#g-over-score')!;
     this.overBest = root.querySelector('#g-over-best')!;
@@ -351,17 +359,46 @@ export class NeonDriftGame {
 
     if (this.playerNick) this.nickInput.value = this.playerNick;
     this.hudBest.textContent = String(this.highScores.neondrift);
+    this.renderSongPicker();
     this.bindControls();
   }
 
   getHighScore(game: PlayableGameId = this.activeGame) { return this.highScores[game]; }
   getActiveGame() { return this.activeGame; }
   getPlayerNick() { return this.playerNick; }
+  isGuitarMuted() { return this.guitarMuted; }
+  setGuitarMuted(muted: boolean) {
+    this.guitarMuted = muted;
+    const gw = this.extraWorlds.guitar as SynthHeroWorld | undefined;
+    gw?.setMuted(muted);
+  }
   setLang(lang: 'pt' | 'en') {
     this.lang = lang;
     this.extraWorlds.invaders?.setLang(lang);
     this.extraWorlds.breaker?.setLang(lang);
+    this.extraWorlds.guitar?.setLang(lang);
+    this.renderSongPicker();
     this.syncStageChrome();
+  }
+
+  private renderSongPicker() {
+    const en = this.lang === 'en';
+    this.songPicker.innerHTML = GUITAR_SONGS.map((s) => {
+      const sel = s.id === this.selectedSong;
+      return `<button type="button" class="g-song-btn" role="radio" aria-checked="${sel}" data-song="${s.id}" style="--s-col:${s.accent}">
+        <strong>${s.title}</strong>
+        <small class="mono">${s.year} · ${s.bpm} BPM · ${en ? s.diffEn : s.diffPt}</small>
+      </button>`;
+    }).join('');
+    this.songPicker.querySelectorAll<HTMLButtonElement>('.g-song-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.song);
+        this.selectedSong = id === 1 ? 1 : id === 2 ? 2 : 0;
+        const gw = this.extraWorlds.guitar as SynthHeroWorld | undefined;
+        gw?.setSong(this.selectedSong);
+        this.renderSongPicker();
+      });
+    });
   }
 
   private basePalette(): GamePalette {
@@ -405,12 +442,13 @@ export class NeonDriftGame {
     this.vapor = on;
     this.extraWorlds.invaders?.setVapor(on);
     this.extraWorlds.breaker?.setVapor(on);
+    this.extraWorlds.guitar?.setVapor(on);
     if (this.hyperPhase < 0 || HYPER_CYCLES[this.hyperPhase % HYPER_CYCLES.length].palette === null) {
       this.applyPaletteInstant(this.basePalette());
     }
   }
 
-  private getExtraWorld(id: 'invaders' | 'breaker'): ArcadeGameWorld {
+  private getExtraWorld(id: 'invaders' | 'breaker' | 'guitar'): ArcadeGameWorld {
     let w = this.extraWorlds[id];
     if (!w) {
       const aspect = innerWidth / Math.max(1, innerHeight);
@@ -419,7 +457,14 @@ export class NeonDriftGame {
         onPopup: (txt: string) => this.popup(txt),
         onCrash: () => this.finishRun(true),
       };
-      w = id === 'invaders' ? new SynthInvadersWorld(aspect, cbs) : new NeonBreakerWorld(aspect, cbs);
+      if (id === 'invaders') w = new SynthInvadersWorld(aspect, cbs);
+      else if (id === 'breaker') w = new NeonBreakerWorld(aspect, cbs);
+      else {
+        const gw = new SynthHeroWorld(aspect, cbs);
+        gw.setSong(this.selectedSong);
+        gw.setMuted(this.guitarMuted);
+        w = gw;
+      }
       w.setVapor(this.vapor);
       w.setLang(this.lang);
       this.extraWorlds[id] = w;
@@ -429,7 +474,20 @@ export class NeonDriftGame {
 
   private syncStageChrome() {
     const en = this.lang === 'en';
-    if (this.activeGame === 'invaders') {
+    const isGuitar = this.activeGame === 'guitar';
+    this.root.classList.toggle('is-guitar', isGuitar);
+    this.songPicker.hidden = !isGuitar;
+
+    if (isGuitar) {
+      this.titleSub.textContent = '◄ THREE.JS PUBLIC DOMAIN SYNTH ROCK ►';
+      this.titleLogoMain.textContent = 'SYNTH HERO';
+      this.titleLogoMain.dataset.text = 'SYNTH HERO';
+      this.titleLogoYear.textContent = "'84";
+      this.titleHint.textContent = en
+        ? 'A · S · D · F  (or 1 2 3 4 / Arrows) — hit notes on the strike line!'
+        : 'A · S · D · F  (ou 1 2 3 4 / Setas) — acerte as notas na linha!';
+      this.hudMeterLabel.textContent = 'ROCK';
+    } else if (this.activeGame === 'invaders') {
       this.titleSub.textContent = '◄ THREE.JS SYNTH WAVE BLASTER ►';
       this.titleLogoMain.textContent = 'SYNTH INVADERS';
       this.titleLogoMain.dataset.text = 'SYNTH INVADERS';
@@ -649,6 +707,7 @@ export class NeonDriftGame {
     this.keys.clear();
     this.touchSteer = 0;
     this.touchNitro = false;
+    this.touchFrets = [false, false, false, false];
     this.root.classList.remove('open');
     this.root.setAttribute('aria-hidden', 'true');
     if (this.initialized) this.renderer.setAnimationLoop(null);
@@ -695,7 +754,11 @@ export class NeonDriftGame {
     const targetGame = this.activeGame;
     let session = null;
     try {
-      session = await startVerifiedRun(this.playerNick, targetGame);
+      session = await startVerifiedRun(
+        this.playerNick,
+        targetGame,
+        targetGame === 'guitar' ? this.selectedSong : undefined,
+      );
     } finally {
       this.starting = false;
       this.startBtn.disabled = false;
@@ -704,7 +767,8 @@ export class NeonDriftGame {
 
     if (!this.active || this.activeGame !== targetGame) return;
 
-    const fallbackSeed = (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0;
+    const rawFallback = (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0;
+    const fallbackSeed = targetGame === 'guitar' ? ((rawFallback & ~3) | this.selectedSong) >>> 0 : rawFallback;
     const seed = session ? session.seed : fallbackSeed;
     this.runId = session ? session.runId : null;
     this.accumulator = 0;
@@ -856,7 +920,7 @@ export class NeonDriftGame {
     if (this.state !== 'playing') return;
     this.state = 'over';
     const isDrift = this.activeGame === 'neondrift';
-    const extra = isDrift ? null : this.getExtraWorld(this.activeGame as 'invaders' | 'breaker');
+    const extra = isDrift ? null : this.getExtraWorld(this.activeGame as 'invaders' | 'breaker' | 'guitar');
 
     if (crashed) {
       this.cb.onSfx?.('crash');
@@ -898,6 +962,14 @@ export class NeonDriftGame {
   }
 
   private readInputMask(): number {
+    if (this.activeGame === 'guitar') {
+      let mask = 0;
+      if (this.keys.has('a') || this.keys.has('1') || this.keys.has('arrowleft') || this.touchFrets[0]) mask |= 1;
+      if (this.keys.has('s') || this.keys.has('2') || this.keys.has('arrowdown') || this.touchFrets[1]) mask |= 2;
+      if (this.keys.has('d') || this.keys.has('3') || this.keys.has('arrowup') || this.touchFrets[2]) mask |= 4;
+      if (this.keys.has('f') || this.keys.has('4') || this.keys.has('arrowright') || this.touchFrets[3]) mask |= 8;
+      return mask;
+    }
     let mask = 0;
     if (this.keys.has('arrowleft') || this.keys.has('a') || this.touchSteer < 0) mask |= INPUT_LEFT;
     if (this.keys.has('arrowright') || this.keys.has('d') || this.touchSteer > 0) mask |= INPUT_RIGHT;
@@ -912,6 +984,7 @@ export class NeonDriftGame {
     this.camera.updateProjectionMatrix();
     this.extraWorlds.invaders?.onResize(aspect);
     this.extraWorlds.breaker?.onResize(aspect);
+    this.extraWorlds.guitar?.onResize(aspect);
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer.setSize(innerWidth, innerHeight);
   };
@@ -1048,6 +1121,9 @@ export class NeonDriftGame {
     bindHold('#g-left', () => (this.touchSteer = -1), () => (this.touchSteer = 0));
     bindHold('#g-right', () => (this.touchSteer = 1), () => (this.touchSteer = 0));
     bindHold('#g-boost', () => (this.touchNitro = true), () => (this.touchNitro = false));
+    for (let i = 0; i < 4; i++) {
+      bindHold(`#gf-${i}`, () => (this.touchFrets[i] = true), () => (this.touchFrets[i] = false));
+    }
   }
 
   private tick = () => {

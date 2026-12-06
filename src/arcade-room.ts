@@ -229,24 +229,56 @@ function drawCabinetScreen(rig: CabinetRig, t: number, selected: boolean) {
     ctx.fillStyle = '#00f0ff';
     ctx.fillRect(px - 28, 166, 56, 8);
   } else {
-    // Cabinet 4: Coming Soon CRT static + pulsing lock message
-    ctx.fillStyle = '#0d041a';
+    // Cabinet 4: SYNTH HERO '84 animated 4-lane Guitar Hero fretboard preview
+    ctx.fillStyle = '#090612';
     ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 6) {
-      const a = 0.04 + ((Math.sin(y * 1.3 + t * 12) + 1) * 0.04);
-      ctx.fillStyle = `rgba(155, 93, 229, ${a.toFixed(2)})`;
-      ctx.fillRect(0, y, w, 3);
+
+    // Perspective fretboard trapezoid
+    ctx.fillStyle = '#151026';
+    ctx.beginPath();
+    ctx.moveTo(92, 16);
+    ctx.lineTo(164, 16);
+    ctx.lineTo(228, 178);
+    ctx.lineTo(28, 178);
+    ctx.closePath();
+    ctx.fill();
+
+    // Fret bars scrolling down
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 6; i++) {
+      const p = (i / 6 + t * 0.85) % 1;
+      const y = 16 + p * p * 162;
+      const lx = 92 - p * p * 64;
+      const rx = 164 + p * p * 64;
+      ctx.beginPath();
+      ctx.moveTo(lx, y);
+      ctx.lineTo(rx, y);
+      ctx.stroke();
     }
-    ctx.strokeStyle = '#ff9e00';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(20, 44, w - 40, 104);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffe66d';
-    ctx.font = '700 22px monospace';
-    ctx.fillText('NEXT CABINET', 128, 86);
-    ctx.fillStyle = Math.sin(t * 4) > 0 ? '#ff9e00' : '#9b5de5';
-    ctx.font = '700 18px monospace';
-    ctx.fillText('EM BREVE // 準備中', 128, 122);
+
+    // 4 colored gems gliding down + receptors at bottom
+    const laneCols = ['#22c55e', '#f43f5e', '#f59e0b', '#38bdf8'];
+    for (let l = 0; l < 4; l++) {
+      const rx = 56 + l * 48;
+      ctx.strokeStyle = laneCols[l];
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(rx, 158, 11, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const p = ((t * 0.9 + l * 0.27) % 1);
+      const gy = 20 + p * p * 140;
+      const gx = 104 + l * 16 + (rx - (104 + l * 16)) * (p * p);
+      ctx.fillStyle = laneCols[l];
+      ctx.beginPath();
+      ctx.arc(gx, gy, 5 + p * 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(gx, gy, 2 + p * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // CRT scanline overlay & subtle highlight when selected

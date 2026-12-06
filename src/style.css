@@ -1116,8 +1116,60 @@ body:not(.music) .eq i:nth-child(odd) { transform: scaleY(0.35); }
 .g-tbtn.down { background: var(--cyan); color: #0b0118; transform: scale(0.95); }
 .g-tboost { border-color: var(--pink); font-size: 0.85rem; }
 .g-tboost.down { background: var(--pink); color: #0b0118; }
+.g-song-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: min(560px, 94vw);
+}
+.g-song-picker[hidden] { display: none; }
+.g-song-btn {
+  display: grid;
+  gap: 0.18rem;
+  padding: 0.5rem 0.6rem;
+  background: rgba(12, 8, 24, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s, background 0.18s, transform 0.12s;
+}
+.g-song-btn strong { font-family: var(--f-ui); font-size: 0.78rem; letter-spacing: 0.04em; color: #fff; }
+.g-song-btn small { font-size: 0.88rem; color: var(--dim); }
+.g-song-btn:hover { border-color: var(--s-col, var(--cyan)); }
+.g-song-btn[aria-checked="true"] {
+  border-color: var(--s-col, var(--cyan));
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 -3px 0 var(--s-col, var(--cyan));
+}
+@media (max-width: 600px) {
+  .g-song-picker { grid-template-columns: 1fr; }
+}
+
+.g-touch-guitar { display: none; gap: 0.55rem; justify-content: center; }
+.g-fbtn {
+  pointer-events: auto; user-select: none; touch-action: none;
+  flex: 1; max-width: 96px;
+  padding: 1rem 0;
+  border-radius: 10px;
+  background: rgba(14, 10, 26, 0.84);
+  font-family: var(--f-ui); font-weight: 800; font-size: 1.25rem;
+  color: #fff; border: 2px solid #fff;
+}
+.g-f0 { border-color: #22c55e; }
+.g-f0.down { background: #22c55e; color: #090612; }
+.g-f1 { border-color: #f43f5e; }
+.g-f1.down { background: #f43f5e; color: #090612; }
+.g-f2 { border-color: #f59e0b; }
+.g-f2.down { background: #f59e0b; color: #090612; }
+.g-f3 { border-color: #38bdf8; }
+.g-f3.down { background: #38bdf8; color: #090612; }
+
 @media (pointer: coarse), (max-width: 760px) {
   .g-touch { display: flex; }
+  .arcade-stage.is-guitar #g-touch-drive { display: none; }
+  .arcade-stage:not(.is-guitar) #g-touch-guitar { display: none; }
   .g-nitro-wrap { bottom: 0.9rem; }
   .g-stat-champ { display: none; }
 }

@@ -141,7 +141,17 @@ deckVolInput.addEventListener('input', syncVolumeSlider);
 syncVolumeSlider();
 
 soundBtn.addEventListener('click', () => setSound(!synth.playing));
-gameSoundBtn.addEventListener('click', () => setSound(!synth.playing));
+gameSoundBtn.addEventListener('click', () => {
+  if (document.body.classList.contains('in-game') && game.getActiveGame() === 'guitar') {
+    const nextMuted = !game.isGuitarMuted();
+    game.setGuitarMuted(nextMuted);
+    const c = T();
+    gameSoundBtn.setAttribute('aria-pressed', String(!nextMuted));
+    gameSoundBtn.textContent = !nextMuted ? `♪ ${c.tools.soundOn}` : `♪ ${c.tools.soundOff}`;
+    return;
+  }
+  void setSound(!synth.playing);
+});
 deckBtn.addEventListener('click', () => { synth.sfx('click'); setDeckOpen(Boolean(deckEl.hidden)); });
 $('#deck-close').addEventListener('click', () => setDeckOpen(false));
 deckPlayBtn.addEventListener('click', () => setSound(!synth.playing));
@@ -616,6 +626,7 @@ const COMMANDS: Record<string, { run: (args: string[]) => void | Promise<void> }
       let target: PlayableGameId = isPlayableGameId(selectedCabinet) ? selectedCabinet : 'neondrift';
       if (q.startsWith('inv') || q === '2') target = 'invaders';
       else if (q.startsWith('br') || q.startsWith('ark') || q === '3') target = 'breaker';
+      else if (q.startsWith('gui') || q.startsWith('her') || q.startsWith('syn') || q === '4') target = 'guitar';
       else if (q.startsWith('dr') || q === '1') target = 'neondrift';
       const meta = CABINETS.find((c) => c.id === target)!;
       print(`🕹️  ${meta.title}...`);
@@ -703,6 +714,7 @@ let selectedCabinet: CabinetId = 'neondrift';
 let lbStatus: 'loading' | 'ready' | 'offline' = 'loading';
 let lbAll: AllLeaderboards | null = null;
 let arcadeRoom: ArcadeRoomScene | null = null;
+let walkmanPausedForGuitar = false;
 
 function formatRankRows(entries: LeaderboardSnapshot['top'], maxRows: number): string {
   const me = getStoredNick().toLowerCase();
@@ -928,6 +940,7 @@ const game = new NeonDriftGame($('#arcade-stage'), {
         neondrift: { game: 'neondrift', top: [], champion: null, totalPlayers: 0 },
         invaders: { game: 'invaders', top: [], champion: null, totalPlayers: 0 },
         breaker: { game: 'breaker', top: [], champion: null, totalPlayers: 0 },
+        guitar: { game: 'guitar', top: [], champion: null, totalPlayers: 0 },
         [payload.game]: res.snapshot,
       };
     }
@@ -945,6 +958,12 @@ const game = new NeonDriftGame($('#arcade-stage'), {
     document.body.classList.remove('in-game');
     scene?.setPaused(false);
     arcadeRoom?.setPaused(false);
+    if (walkmanPausedForGuitar) {
+      walkmanPausedForGuitar = false;
+      void setSound(true);
+    } else {
+      syncSoundUI();
+    }
     void refreshLeaderboard();
   },
 });
@@ -956,6 +975,18 @@ function openGame(target?: PlayableGameId) {
   setDeckOpen(false);
   scene?.setPaused(true);
   arcadeRoom?.setPaused(true);
+  if (gameId === 'guitar') {
+    if (synth.playing) {
+      walkmanPausedForGuitar = true;
+      void setSound(false);
+    }
+    game.setGuitarMuted(false);
+    const c = T();
+    gameSoundBtn.setAttribute('aria-pressed', 'true');
+    gameSoundBtn.textContent = `♪ ${c.tools.soundOn}`;
+  } else {
+    syncSoundUI();
+  }
   document.body.classList.add('in-game');
   gOverRankStatus.textContent = '';
   game.setVapor(vapor);

@@ -166,7 +166,7 @@
           <div class="arcade-hall">
             <canvas id="arcade-room-canvas" aria-label="Fliperama 3D interativo"></canvas>
             <div class="hall-hud hall-hud-top">
-              <span class="hall-badge pixel" id="hall-badge">🕹️ GJ ARCADE '84 · 3 JOGOS</span>
+              <span class="hall-badge pixel" id="hall-badge">🕹️ GJ ARCADE '84 · 4 JOGOS 3D</span>
               <div class="hall-nav">
                 <button type="button" class="hall-arrow" id="hall-prev" aria-label="Gabinete anterior">◀</button>
                 <span class="mono hall-counter" id="hall-counter">01 / 04</span>
@@ -304,6 +304,7 @@
         <h2 class="g-logo"><span class="chrome" id="g-logo-main" data-text="NEON DRIFT">NEON DRIFT</span><em id="g-logo-year">'84</em></h2>
         <div class="g-title-champ mono" id="g-title-champ">👑 #1 GLOBAL: —</div>
         <p class="mono g-hint" id="g-hint">← → / A D dirigir · ESPAÇO nitro · passe rente para NEAR MISS</p>
+        <div class="g-song-picker" id="g-song-picker" role="radiogroup" aria-label="Escolher música" hidden></div>
         <form class="g-nick-form" id="g-nick-form">
           <label for="g-nick" class="pixel" id="g-nick-label">SEU NICK DE PILOTO</label>
           <span id="g-nick-hint" class="g-nick-hint mono">2 a 14 caracteres: letras, números, espaço, _ - .</span>
@@ -348,10 +349,17 @@
         </div>
       </div>
 
-      <div class="g-touch" aria-label="Controles na tela">
+      <div class="g-touch" id="g-touch-drive" aria-label="Controles na tela">
         <button type="button" class="g-tbtn" id="g-left" aria-label="Esquerda">◀</button>
         <button type="button" class="g-tbtn g-tboost" id="g-boost" aria-label="Nitro">⚡ NITRO</button>
         <button type="button" class="g-tbtn" id="g-right" aria-label="Direita">▶</button>
+      </div>
+
+      <div class="g-touch g-touch-guitar" id="g-touch-guitar" aria-label="Trastes da guitarra">
+        <button type="button" class="g-fbtn g-f0" id="gf-0">A</button>
+        <button type="button" class="g-fbtn g-f1" id="gf-1">S</button>
+        <button type="button" class="g-fbtn g-f2" id="gf-2">D</button>
+        <button type="button" class="g-fbtn g-f3" id="gf-3">F</button>
       </div>
     </div>
 

@@ -81,9 +81,9 @@ function createNeonGridFloor(line1: string, line2: string, ground: string): {
           vec2 w = fwidth(g);
           vec2 l = abs(fract(g - 0.5) - 0.5) / max(w, 1e-4);
           float line = 1.0 - min(min(l.x, l.y), 1.0);
-          float fade = 1.0 - smoothstep(14.0, 34.0, vDist);
+          float fade = 1.0 - smoothstep(14.0, 32.0, vDist);
           vec3 tint = mix(uLine1, uLine2, smoothstep(-10.0, 10.0, vGrid.x));
-          vec3 c = uGround + tint * line * 0.45 * fade;
+          vec3 c = uGround + tint * line * 0.22 * fade;
           gl_FragColor = vec4(c, 1.0);
         }`,
     }),
@@ -98,10 +98,10 @@ function createNeonGridFloor(line1: string, line2: string, ground: string): {
 
 function buildStarfighter(): THREE.Group {
   const g = new THREE.Group();
-  const hullMat = new THREE.MeshStandardMaterial({ color: '#1b0b38', metalness: 0.6, roughness: 0.35 });
-  const cyan = new THREE.MeshBasicMaterial({ color: '#00f0ff' });
-  const mint = new THREE.MeshBasicMaterial({ color: '#05ffa1' });
-  const pink = new THREE.MeshBasicMaterial({ color: '#ff2bd6' });
+  const hullMat = new THREE.MeshStandardMaterial({ color: '#21153a', metalness: 0.55, roughness: 0.4 });
+  const cyan = new THREE.MeshBasicMaterial({ color: '#56c2d6' });
+  const mint = new THREE.MeshBasicMaterial({ color: '#38c793' });
+  const pink = new THREE.MeshBasicMaterial({ color: '#d44c9e' });
 
   // Sleek delta-wing fuselage
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.9, 4), hullMat);
@@ -127,7 +127,7 @@ function buildStarfighter(): THREE.Group {
   thruster.position.set(0, 0, 0.85);
   g.add(thruster);
 
-  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(wings.geometry), new THREE.LineBasicMaterial({ color: '#05ffa1' }));
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(wings.geometry), new THREE.LineBasicMaterial({ color: '#38c793', transparent: true, opacity: 0.7 }));
   edge.position.copy(wings.position);
   g.add(edge);
   return g;
@@ -135,13 +135,13 @@ function buildStarfighter(): THREE.Group {
 
 function buildInvaderMesh(tier: 0 | 1 | 2): THREE.Group {
   const g = new THREE.Group();
-  const colors = ['#05ffa1', '#ff2bd6', '#ffe66d'];
+  const colors = ['#36c48f', '#d94c9e', '#dfb44b'];
   const col = colors[tier];
   const coreMat = new THREE.MeshStandardMaterial({
-    color: '#190633',
+    color: '#201038',
     emissive: col,
-    emissiveIntensity: 0.45,
-    roughness: 0.35,
+    emissiveIntensity: 0.28,
+    roughness: 0.45,
   });
   const neonMat = new THREE.MeshBasicMaterial({ color: col });
 
@@ -201,8 +201,8 @@ export class SynthInvadersWorld implements ArcadeGameWorld {
   private particleGeo = new THREE.OctahedronGeometry(0.14, 0);
   private playerBulletGeo = new THREE.BoxGeometry(0.16, 0.16, 0.95);
   private enemyBulletGeo = new THREE.OctahedronGeometry(0.24, 0);
-  private playerBulletMat = new THREE.MeshBasicMaterial({ color: '#00f0ff' });
-  private enemyBulletMat = new THREE.MeshBasicMaterial({ color: '#ff2b6b' });
+  private playerBulletMat = new THREE.MeshBasicMaterial({ color: '#63d8e8' });
+  private enemyBulletMat = new THREE.MeshBasicMaterial({ color: '#e84870' });
 
   private shake = 0;
   private lang: 'pt' | 'en' = 'pt';
@@ -220,12 +220,12 @@ export class SynthInvadersWorld implements ArcadeGameWorld {
     dl.position.set(6, 16, 8);
     this.scene.add(dl);
 
-    const floor = createNeonGridFloor('#05ffa1', '#ff2bd6', '#050012');
+    const floor = createNeonGridFloor('#2a9e74', '#a83682', '#060212');
     this.floorU = floor.uniforms;
     this.scene.add(floor.mesh);
 
     // Subtle glowing arena boundary rails
-    const railMat = new THREE.MeshBasicMaterial({ color: '#05ffa1', transparent: true, opacity: 0.45 });
+    const railMat = new THREE.MeshBasicMaterial({ color: '#38b588', transparent: true, opacity: 0.32 });
     for (const sx of [-9.4, 9.4]) {
       const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 23), railMat);
       r.position.set(sx, 0, -4.5);
@@ -419,8 +419,8 @@ export class SynthInvadersWorld implements ArcadeGameWorld {
       meterHot: this.sim.combo >= 4,
       meterWarn: this.sim.lives === 1,
       shieldText: hearts ? `${hearts} ${this.lang === 'en' ? 'SHIELD' : 'VIDAS'}` : '',
-      bloomStrength: 0.42,
-      bloomThreshold: 0.58,
+      bloomStrength: 0.2,
+      bloomThreshold: 0.78,
     };
   }
 
@@ -447,7 +447,7 @@ export class SynthInvadersWorld implements ArcadeGameWorld {
    3D THREE.JS WORLD 3: NEON BREAKER '84 (3D Cyber Arkanoid)
    ============================================================================ */
 
-const BRICK_ROW_COLORS = ['#ff2bd6', '#ff6b35', '#ffe66d', '#00f0ff', '#05ffa1'];
+const BRICK_ROW_COLORS = ['#c94088', '#d97343', '#d4b44a', '#3aa8c9', '#34b885'];
 
 export class NeonBreakerWorld implements ArcadeGameWorld {
   readonly id: PlayableGameId = 'breaker';
@@ -484,13 +484,13 @@ export class NeonBreakerWorld implements ArcadeGameWorld {
     dl.position.set(5, 16, 10);
     this.scene.add(dl);
 
-    const floor = createNeonGridFloor('#ffe66d', '#00f0ff', '#060114');
+    const floor = createNeonGridFloor('#b59a45', '#2f8ca8', '#080414');
     this.floorU = floor.uniforms;
     this.scene.add(floor.mesh);
 
-    // Glowing arena frame walls (left, right, top)
-    const wallMat = new THREE.MeshBasicMaterial({ color: '#00f0ff' });
-    const topMat = new THREE.MeshBasicMaterial({ color: '#ff2bd6' });
+    // Subtle arena frame walls (left, right, top — clean contrast without eye strain)
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#1b1433', emissive: '#359bb5', emissiveIntensity: 0.35, roughness: 0.4 });
+    const topMat = new THREE.MeshStandardMaterial({ color: '#241136', emissive: '#b5387d', emissiveIntensity: 0.35, roughness: 0.4 });
     const sideLen = BRK_PADDLE_Z - BRK_TOP_Z + 2.2;
     for (const sx of [-BRK_HALF_W - 0.15, BRK_HALF_W + 0.15]) {
       const w = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.45, sideLen), wallMat);
@@ -501,42 +501,42 @@ export class NeonBreakerWorld implements ArcadeGameWorld {
     topWall.position.set(0, 0.2, BRK_TOP_Z - 0.15);
     this.scene.add(topWall);
 
-    // Sculpted neon paddle
+    // Sculpted paddle (crisp & readable, soft glow)
     this.paddleGroup = new THREE.Group();
     this.paddleBar = new THREE.Mesh(
       new THREE.BoxGeometry(3.3, 0.36, 0.56),
       new THREE.MeshStandardMaterial({
-        color: '#1b0938',
-        emissive: '#00f0ff',
-        emissiveIntensity: 0.72,
-        roughness: 0.25,
+        color: '#221542',
+        emissive: '#38adc4',
+        emissiveIntensity: 0.38,
+        roughness: 0.35,
       }),
     );
     const trim = new THREE.Mesh(
       new THREE.BoxGeometry(3.34, 0.1, 0.6),
-      new THREE.MeshBasicMaterial({ color: '#ffe66d' }),
+      new THREE.MeshBasicMaterial({ color: '#dec068' }),
     );
     trim.position.y = 0.16;
     this.paddleGroup.add(this.paddleBar, trim);
     this.paddleGroup.position.set(0, 0.22, BRK_PADDLE_Z);
     this.scene.add(this.paddleGroup);
 
-    // Radiant plasma ball + motion trail
+    // Clean luminous plasma ball + soft motion trail
     this.ballMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.34, 16, 12),
-      new THREE.MeshBasicMaterial({ color: '#fff8b0' }),
+      new THREE.MeshBasicMaterial({ color: '#f2e8b3' }),
     );
-    this.ballLight = new THREE.PointLight('#ffe66d', 2.4, 8);
+    this.ballLight = new THREE.PointLight('#dec068', 1.2, 6);
     this.ballMesh.add(this.ballLight);
     this.scene.add(this.ballMesh);
 
     for (let i = 0; i < 6; i++) {
       const tm = new THREE.Mesh(
-        new THREE.SphereGeometry(0.26 * (1 - i * 0.12), 10, 8),
+        new THREE.SphereGeometry(0.24 * (1 - i * 0.12), 10, 8),
         new THREE.MeshBasicMaterial({
-          color: i < 2 ? '#ffe66d' : '#ff2bd6',
+          color: i < 2 ? '#dec068' : '#b84688',
           transparent: true,
-          opacity: 0.45 * (1 - i / 6),
+          opacity: 0.3 * (1 - i / 6),
         }),
       );
       tm.visible = false;
@@ -656,18 +656,18 @@ export class NeonBreakerWorld implements ArcadeGameWorld {
       let m = this.brickMeshes.get(b.id);
       if (!m) {
         const mat = new THREE.MeshStandardMaterial({
-          color: '#1b0836',
+          color: '#20133a',
           emissive: col,
-          emissiveIntensity: b.hp > 1 ? 0.95 : 0.55,
-          roughness: 0.25,
-          metalness: 0.4,
+          emissiveIntensity: b.hp > 1 ? 0.52 : 0.3,
+          roughness: 0.38,
+          metalness: 0.35,
         });
         m = new THREE.Mesh(this.brickGeo, mat);
         m.position.set(b.x, 0.26, b.z);
         this.scene.add(m);
         this.brickMeshes.set(b.id, m);
       } else {
-        (m.material as THREE.MeshStandardMaterial).emissiveIntensity = b.hp > 1 ? 0.95 : 0.48;
+        (m.material as THREE.MeshStandardMaterial).emissiveIntensity = b.hp > 1 ? 0.52 : 0.26;
       }
     }
     for (const [id, m] of this.brickMeshes) {
@@ -739,8 +739,8 @@ export class NeonBreakerWorld implements ArcadeGameWorld {
       meterHot: this.sim.combo >= 4 || this.sim.wideTimer > 0,
       meterWarn: this.sim.lives === 1,
       shieldText: hearts ? `${hearts}${wideTag}` : '',
-      bloomStrength: 0.42,
-      bloomThreshold: 0.58,
+      bloomStrength: 0.18,
+      bloomThreshold: 0.8,
     };
   }
 

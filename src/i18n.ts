@@ -149,7 +149,7 @@ export const i18n = {
     },
     arcade: {
       hallLead: 'Bem-vindo ao <strong>GJ Arcade \'84</strong>. Clique em qualquer gabinete 3D para escolher seu jogo e dispute o <em>Rank Global verificado</em>.',
-      hallBadge: '🕹️ GJ ARCADE \'84 · 3 JOGOS 3D',
+      hallBadge: '🕹️ GJ ARCADE \'84 · 4 JOGOS 3D',
       lead: 'Dê uma pausa do portfólio e acelere um <strong>superesportivo dos anos 80</strong> pela rodovia vaporwave em 3D. Desvie de rivais e barreiras laser, faça <em>Near Miss</em> para multiplicar o combo e queime Nitro rumo ao pôr do sol.',
       key1: '<kbd>←</kbd> <kbd>→</kbd> ou <kbd>A</kbd> <kbd>D</kbd> — dirigir &amp; driftar',
       key2: '<kbd>ESPAÇO</kbd> ou <kbd>W</kbd> — ativar <strong>NITRO TURBO</strong>',
@@ -213,13 +213,13 @@ export const i18n = {
             '⚡ cápsula ciano alarga a raquete · ♥ cápsula verde dá vida extra',
           ],
         },
-        soon: {
-          genre: 'NOVO GABINETE // EM BREVE',
-          lead: 'Este espaço do <strong>GJ Arcade \'84</strong> está reservado para os próximos jogos 3D em Three.js. Novas máquinas com ranking global verificado chegam em breve!',
+        guitar: {
+          genre: '3D RETRO GUITAR HERO',
+          lead: 'Toque <strong>clássicos em domínio público</strong> (Korobeiniki 1861, Für Elise 1810, Turkish March 1783) rearranjados em <em>synth-rock dos anos 80</em> num braço de guitarra 3D com sintetizador ao vivo.',
           keys: [
-            '🕹️ Arquitetura modular preparada para novos jogos Three.js',
-            '🛡 Todos os gabinetes contam com anti-cheat server-authoritative',
-            '🏆 Ranking global individual para cada máquina do fliperama',
+            '<kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> (ou <kbd>1</kbd>–<kbd>4</kbd> / setas) — acertar as notas',
+            '🎸 Acertar toca a guitarra solo · errar corta o som e baixa o <strong>ROCK METER</strong>',
+            '★ 50 acertos seguidos ativam <strong>STAR POWER ×8</strong> · 3 músicas sem copyright',
           ],
         },
       },
@@ -427,7 +427,7 @@ export const i18n = {
     },
     arcade: {
       hallLead: 'Welcome to <strong>GJ Arcade \'84</strong>. Click any 3D cabinet to pick your game and climb the <em>server-verified Global Leaderboard</em>.',
-      hallBadge: '🕹️ GJ ARCADE \'84 · 3 THREE.JS GAMES',
+      hallBadge: '🕹️ GJ ARCADE \'84 · 4 THREE.JS GAMES',
       lead: 'Take a break from the portfolio and drive an <strong>80s wedge supercar</strong> down a 3D vaporwave highway. Dodge rivals and laser gates, pull off <em>Near Misses</em> to stack combos, and burn Nitro into the sunset.',
       key1: '<kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> — steer &amp; drift',
       key2: '<kbd>SPACE</kbd> or <kbd>W</kbd> — ignite <strong>NITRO BOOST</strong>',
@@ -491,13 +491,13 @@ export const i18n = {
             '⚡ cyan drops widen paddle · ♥ mint drops grant an extra life',
           ],
         },
-        soon: {
-          genre: 'NEXT CABINET // COMING SOON',
-          lead: 'This slot in <strong>GJ Arcade \'84</strong> is reserved for upcoming Three.js 3D arcade games. More cabinets with verified global rankings coming soon!',
+        guitar: {
+          genre: '3D RETRO GUITAR HERO',
+          lead: 'Shred <strong>public-domain classics</strong> (Korobeiniki 1861, Für Elise 1810, Turkish March 1783) arranged as <em>80s synth-rock</em> on a 3D fretboard with a live Web Audio guitar synthesizer.',
           keys: [
-            '🕹️ Modular Three.js arcade engine built for new cabinets',
-            '🛡 Every cabinet uses server-authoritative anti-cheat',
-            '🏆 Dedicated global leaderboard per arcade machine',
+            '<kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> (or <kbd>1</kbd>–<kbd>4</kbd> / arrows) — hit notes on beat',
+            '🎸 Hits play the lead synth-guitar · misses mute the lead &amp; drop <strong>ROCK METER</strong>',
+            '★ 50 streak unlocks <strong>STAR POWER ×8</strong> · 3 copyright-free tracks',
           ],
         },
       },
