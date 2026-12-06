@@ -45,6 +45,113 @@ const HI_KEY = 'neondrift_hi';
 const RIVAL_SPEED = 16;
 const NITRO_START_MIN = 12;
 const NITRO_UNLOCK_MIN = 22;
+const HYPER_SHIFT_SCORE = 100_000;
+const HYPER_SHIFT_STEP = 15_000;
+
+type GamePalette = {
+  line1: string;
+  line2: string;
+  ground: string;
+  road: string;
+  horizon: string;
+  fogScale: number;
+  sunTop: string;
+  sunBot: string;
+  skyTop: string;
+  skyMid: string;
+  skyHorizon: string;
+  light?: boolean;
+};
+
+const PALETTE_OUTRUN: GamePalette = {
+  line1: '#ff2bd6',
+  line2: '#00f0ff',
+  ground: '#07000f',
+  road: '#06020d',
+  horizon: '#ff2d95',
+  fogScale: 0.18,
+  sunTop: '#ffe66d',
+  sunBot: '#ff2b8a',
+  skyTop: '#030008',
+  skyMid: '#1e0638',
+  skyHorizon: '#ff2d95',
+};
+
+const PALETTE_VAPOR: GamePalette = {
+  line1: '#ff9de2',
+  line2: '#7afcff',
+  ground: '#140726',
+  road: '#0c051a',
+  horizon: '#ffb3e6',
+  fogScale: 0.24,
+  sunTop: '#fffb96',
+  sunBot: '#ff71ce',
+  skyTop: '#1a0b3a',
+  skyMid: '#6b3fa0',
+  skyHorizon: '#ffb3e6',
+};
+
+// Alternating Dino-style day/night/invert palettes unlocked at 100k+ score
+const HYPER_CYCLES: { pt: string; en: string; palette: GamePalette | null }[] = [
+  {
+    pt: '☀ 100K+ MODO INVERTIDO!',
+    en: '☀ 100K+ SOLAR INVERT!',
+    palette: {
+      line1: '#d4009b',
+      line2: '#0066ff',
+      ground: '#ded3f5',
+      road: '#1a0f2e',
+      horizon: '#ffe4ad',
+      fogScale: 0.72,
+      sunTop: '#160430',
+      sunBot: '#ff1e8a',
+      skyTop: '#c4dcff',
+      skyMid: '#f7c5ee',
+      skyHorizon: '#fcebb3',
+      light: true,
+    },
+  },
+  {
+    pt: '🌑 ECLIPSE CARMESIM!',
+    en: '🌑 BLOOD ECLIPSE!',
+    palette: {
+      line1: '#ff1e42',
+      line2: '#ffb800',
+      ground: '#080005',
+      road: '#090105',
+      horizon: '#ff1e42',
+      fogScale: 0.2,
+      sunTop: '#fff07a',
+      sunBot: '#ff1133',
+      skyTop: '#050004',
+      skyMid: '#2a0214',
+      skyHorizon: '#ff2244',
+    },
+  },
+  {
+    pt: '⚡ MATRIX INVERTIDA!',
+    en: '⚡ CYBER MINT INVERT!',
+    palette: {
+      line1: '#009e73',
+      line2: '#7a28ff',
+      ground: '#c9f2e9',
+      road: '#0d1b2a',
+      horizon: '#b8f7eb',
+      fogScale: 0.72,
+      sunTop: '#0a1436',
+      sunBot: '#00c49a',
+      skyTop: '#b8f7ec',
+      skyMid: '#72e8da',
+      skyHorizon: '#f5ebb0',
+      light: true,
+    },
+  },
+  {
+    pt: '🌌 TURNO NOTURNO!',
+    en: '🌌 NIGHT SHIFT!',
+    palette: null, // Returns to user's base dark palette (Outrun / Vapor)
+  },
+];
 
 const NOISE_GLSL = /* glsl */ `
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -158,6 +265,10 @@ export class NeonDriftGame {
   private waveCooldownDist = 0;
   private waveCooldownTime = 0;
   private lastPattern = -1;
+  private speedMilestone = 0;
+  private hyperPhase = -1;
+  private targetPalette: GamePalette = PALETTE_OUTRUN;
+  private tmpColor = new THREE.Color();
   private pickupTimer = 0;
   private nitroWasOn = false;
   private driftSparkTimer = 0;
@@ -207,29 +318,47 @@ export class NeonDriftGame {
   getPlayerNick() { return this.playerNick; }
   setLang(lang: 'pt' | 'en') { this.lang = lang; }
 
+  private basePalette(): GamePalette {
+    return this.vapor ? PALETTE_VAPOR : PALETTE_OUTRUN;
+  }
+
+  private applyPaletteInstant(p: GamePalette) {
+    this.targetPalette = p;
+    if (!this.initialized) return;
+    this.terrainU.uLine1.value.set(p.line1);
+    this.terrainU.uLine2.value.set(p.line2);
+    this.terrainU.uGround.value.set(p.ground);
+    this.terrainU.uRoad.value.set(p.road);
+    this.terrainU.uHorizon.value.set(p.horizon);
+    this.terrainU.uFogScale.value = p.fogScale;
+    this.sunU.uTop.value.set(p.sunTop);
+    this.sunU.uBot.value.set(p.sunBot);
+    this.skyU.uTop.value.set(p.skyTop);
+    this.skyU.uMid.value.set(p.skyMid);
+    this.skyU.uHorizon.value.set(p.skyHorizon);
+  }
+
+  private lerpPalette(dt: number) {
+    const p = this.targetPalette;
+    const k = Math.min(1, dt * 2.4);
+    const blend = (c: THREE.Color, hex: string) => c.lerp(this.tmpColor.set(hex), k);
+    blend(this.terrainU.uLine1.value, p.line1);
+    blend(this.terrainU.uLine2.value, p.line2);
+    blend(this.terrainU.uGround.value, p.ground);
+    blend(this.terrainU.uRoad.value, p.road);
+    blend(this.terrainU.uHorizon.value, p.horizon);
+    this.terrainU.uFogScale.value += (p.fogScale - this.terrainU.uFogScale.value) * k;
+    blend(this.sunU.uTop.value, p.sunTop);
+    blend(this.sunU.uBot.value, p.sunBot);
+    blend(this.skyU.uTop.value, p.skyTop);
+    blend(this.skyU.uMid.value, p.skyMid);
+    blend(this.skyU.uHorizon.value, p.skyHorizon);
+  }
+
   setVapor(on: boolean) {
     this.vapor = on;
-    if (!this.initialized) return;
-    if (on) {
-      this.terrainU.uLine1.value.set('#ff9de2');
-      this.terrainU.uLine2.value.set('#7afcff');
-      this.terrainU.uGround.value.set('#140726');
-      this.terrainU.uHorizon.value.set('#ffb3e6');
-      this.sunU.uTop.value.set('#fffb96');
-      this.sunU.uBot.value.set('#ff71ce');
-      this.skyU.uTop.value.set('#1a0b3a');
-      this.skyU.uMid.value.set('#6b3fa0');
-      this.skyU.uHorizon.value.set('#ffb3e6');
-    } else {
-      this.terrainU.uLine1.value.set('#ff2bd6');
-      this.terrainU.uLine2.value.set('#00f0ff');
-      this.terrainU.uGround.value.set('#07000f');
-      this.terrainU.uHorizon.value.set('#ff2d95');
-      this.sunU.uTop.value.set('#ffe66d');
-      this.sunU.uBot.value.set('#ff2b8a');
-      this.skyU.uTop.value.set('#030008');
-      this.skyU.uMid.value.set('#1e0638');
-      this.skyU.uHorizon.value.set('#ff2d95');
+    if (this.hyperPhase < 0 || HYPER_CYCLES[this.hyperPhase % HYPER_CYCLES.length].palette === null) {
+      this.applyPaletteInstant(this.basePalette());
     }
   }
 
@@ -240,7 +369,7 @@ export class NeonDriftGame {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.25 : 1.5));
     this.renderer.setSize(innerWidth, innerHeight);
 
-    this.camera = new THREE.PerspectiveCamera(mobile ? 72 : 62, innerWidth / innerHeight, 0.1, 400);
+    this.camera = new THREE.PerspectiveCamera(mobile ? 72 : 62, innerWidth / innerHeight, 0.1, 460);
     this.camera.position.set(0, 2.8, 7.6);
     this.camera.lookAt(0, 1.0, -25);
 
@@ -260,7 +389,7 @@ export class NeonDriftGame {
       uHorizon: { value: new THREE.Color('#ff2d95') },
     };
     this.scene.add(new THREE.Mesh(
-      new THREE.SphereGeometry(320, 24, 14),
+      new THREE.SphereGeometry(380, 24, 14),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, uniforms: this.skyU,
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -279,7 +408,7 @@ export class NeonDriftGame {
       uBot: { value: new THREE.Color('#ff2b8a') },
     };
     const sun = new THREE.Mesh(
-      new THREE.PlaneGeometry(66, 66),
+      new THREE.PlaneGeometry(82, 82),
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, uniforms: this.sunU,
         vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -297,7 +426,7 @@ export class NeonDriftGame {
           }`,
       }),
     );
-    sun.position.set(0, 34, -195);
+    sun.position.set(0, 42, -245);
     this.scene.add(sun);
 
     // 3-lane Neon Highway + Mountains
@@ -306,9 +435,11 @@ export class NeonDriftGame {
       uLine1: { value: new THREE.Color('#ff2bd6') },
       uLine2: { value: new THREE.Color('#00f0ff') },
       uGround: { value: new THREE.Color('#07000f') },
+      uRoad: { value: new THREE.Color('#06020d') },
       uHorizon: { value: new THREE.Color('#ff2d95') },
+      uFogScale: { value: 0.18 },
     };
-    const tGeo = new THREE.PlaneGeometry(120, 210, mobile ? 96 : 150, mobile ? 140 : 210);
+    const tGeo = new THREE.PlaneGeometry(120, 270, mobile ? 96 : 150, mobile ? 160 : 240);
     tGeo.rotateX(-Math.PI / 2);
     const terrain = new THREE.Mesh(tGeo, new THREE.ShaderMaterial({
       uniforms: this.terrainU,
@@ -325,34 +456,35 @@ export class NeonDriftGame {
           vDist = -mv.z;
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `uniform vec3 uLine1, uLine2, uGround, uHorizon;
+      fragmentShader: `uniform vec3 uLine1, uLine2, uGround, uRoad, uHorizon; uniform float uFogScale;
         varying vec2 vGrid; varying float vH; varying float vDist;
         void main(){
           float ax = abs(vGrid.x);
           float onRoad = 1.0 - smoothstep(4.75, 5.15, ax);
 
-          // Mountains wireframe grid (subtler so the road stays the clear focus)
+          // Mountains wireframe grid (works in both dark and inverted daylight palettes)
           vec2 g = vGrid / 2.2;
           vec2 w = fwidth(g);
           vec2 gl = abs(fract(g - 0.5) - 0.5) / max(w, 1e-4);
           float gridLine = 1.0 - min(min(gl.x, gl.y), 1.0);
-          vec3 mCol = uGround + mix(uLine1, uLine2, clamp(vH / 10.0, 0.0, 1.0)) * gridLine * 0.62;
+          vec3 gridTint = mix(uLine1, uLine2, clamp(vH / 10.0, 0.0, 1.0));
+          vec3 mCol = mix(uGround, gridTint, gridLine * 0.65);
 
-          // High-contrast dark road asphalt with crisp thin lane lines & curbs (zero glare)
-          vec3 roadCol = vec3(0.022, 0.008, 0.048);
+          // High-contrast road asphalt with crisp thin lane lines & curbs (always readable!)
+          vec3 roadCol = uRoad;
           float curb = smoothstep(0.18, 0.02, abs(ax - 4.88));
           float dash = step(0.48, fract(vGrid.y * 0.14));
           float laneMark = smoothstep(0.06, 0.015, abs(ax - 1.55)) * dash;
           float roadGrid = (1.0 - smoothstep(0.0, 0.05, abs(fract(vGrid.y * 0.22) - 0.5))) * 0.06;
-          roadCol += uLine2 * curb * 0.82 + uLine1 * laneMark * 0.58 + uLine1 * roadGrid;
+          roadCol += uLine2 * curb * 0.85 + uLine1 * laneMark * 0.62 + uLine1 * roadGrid;
 
           vec3 c = mix(mCol, roadCol, onRoad);
-          float fog = smoothstep(78.0, 200.0, vDist);
-          c = mix(c, uHorizon * 0.18, fog * 0.85);
+          float fog = smoothstep(95.0, 250.0, vDist);
+          c = mix(c, uHorizon * uFogScale, fog * 0.85);
           gl_FragColor = vec4(c, 1.0);
         }`,
     }));
-    terrain.position.z = -90;
+    terrain.position.z = -120;
     this.scene.add(terrain);
 
     // Palms flanking the road
@@ -421,6 +553,8 @@ export class NeonDriftGame {
     this.carX = 0;
     this.carVx = 0;
     this.speed = 28;
+    this.hyperPhase = -1;
+    this.applyPaletteInstant(this.basePalette());
     this.car.group.position.set(0, 0, 0);
     this.overlayTitle.hidden = false;
     this.overlayOver.hidden = true;
@@ -443,7 +577,7 @@ export class NeonDriftGame {
     this.state = 'playing';
     this.carX = 0;
     this.carVx = 0;
-    this.speed = 42;
+    this.speed = 30;
     this.score = 0;
     this.combo = 1;
     this.comboTimer = 0;
@@ -456,9 +590,12 @@ export class NeonDriftGame {
     this.invuln = 0;
     this.shake = 0;
     this.safeLane = 1;
-    this.waveCooldownDist = 28;
-    this.waveCooldownTime = 0.55;
+    this.waveCooldownDist = 34;
+    this.waveCooldownTime = 0.7;
     this.lastPattern = -1;
+    this.speedMilestone = 0;
+    this.hyperPhase = -1;
+    this.applyPaletteInstant(this.basePalette());
     this.pickupTimer = 0.7;
     this.overlayTitle.hidden = true;
     this.overlayOver.hidden = true;
@@ -500,7 +637,21 @@ export class NeonDriftGame {
   }
 
   private getBaseSpeed() {
-    return Math.min(82, 42 + this.score * 0.0045);
+    // Chrome Dino-style ramp: starts chill (30 ≈ 114 km/h), accelerates steadily with score
+    // ~48 @ 5k, ~61 @ 15k, ~82 @ 40k, ~115 @ 100k, up to 134 (~510 km/h) for extreme runs
+    const s = Math.max(0, this.score);
+    return Math.min(134, 30 + Math.sqrt(s) * 0.245 + s * 0.00008);
+  }
+
+  private getSteerSpeed(base: number, nitroOn: boolean) {
+    // Lateral responsiveness scales with speed so dodges stay crisp even past 400 km/h
+    const s = 11.5 + Math.min(9.0, Math.max(0, base - 30) * 0.095);
+    return nitroOn ? s * 1.15 : s;
+  }
+
+  private getSpawnZ(base: number) {
+    // Give ~1.8–2.2s forward sightline as speed increases
+    return -Math.max(170, Math.min(248, base * 2.15));
   }
 
   /**
@@ -524,7 +675,8 @@ export class NeonDriftGame {
   private canPlaceObstacle(lane: number, z0: number, obsSpeed: number, halfL: number): boolean {
     const base = this.getBaseSpeed();
     const testSpeeds = [base, base * 1.24, base * 1.48];
-    const switchBuffer = 0.36; // seconds needed to cleanly shift 1 lane
+    const steer = this.getSteerSpeed(base, false);
+    const switchBuffer = Math.max(0.24, 3.1 / steer + 0.14); // exact time to shift 1 lane + safety margin
 
     // 1. Same-lane physical separation at spawn & at arrival (prevents catch-up stacking)
     for (const o of this.obstacles) {
@@ -612,11 +764,11 @@ export class NeonDriftGame {
   private spawnWave() {
     const accents = ['#ff2bd6', '#ffe66d', '#00f0ff', '#ff6b35'];
     const base = this.getBaseSpeed();
-    const spawnZ = -170;
+    const spawnZ = this.getSpawnZ(base);
 
     // 1. Pick the next guaranteed safe corridor (prefer ±1 lane shifts for smooth, fair flow)
     const candidates = [0, 1, 2].filter((l) => Math.abs(l - this.safeLane) <= 1);
-    // Favor changing lanes (70%) for fun slalom rhythm instead of staying straight forever
+    // Favor changing lanes (72%) for fun slalom rhythm instead of staying straight forever
     candidates.sort((a, b) => {
       const aMove = a !== this.safeLane ? 0 : 1;
       const bMove = b !== this.safeLane ? 0 : 1;
@@ -628,21 +780,23 @@ export class NeonDriftGame {
     if (nextSafe === undefined) {
       // Road ahead is still busy — wait a short stretch instead of forcing a deadlock
       this.waveCooldownDist = 14;
-      this.waveCooldownTime = 0.22;
+      this.waveCooldownTime = 0.2;
       return;
     }
 
     const otherLanes = [0, 1, 2].filter((l) => l !== nextSafe).sort(() => Math.random() - 0.5);
-    const difficulty = Math.min(1, (base - 42) / 36); // 0..1
+    const difficulty = Math.min(1, Math.max(0, base - 30) / 86); // 0 @ start -> 1 @ 100k+
 
-    // 2. Pick a curated, fun arcade pattern (never 3 lanes, never boring repeats)
+    // 2. Escalate from chill single threats early to relentless Twin Gates & S-Chicanes at high speed
     // 0: single threat | 1: twin gate (2 cars or 2 barriers) | 2: staggered S-chicane
     let pattern = 0;
     const roll = Math.random();
-    if (roll < 0.34 - difficulty * 0.14) pattern = 0;
-    else if (roll < 0.72) pattern = 1;
+    const singleChance = 0.62 - difficulty * 0.48; // 62% early -> 14% at 100k+
+    const gateChance = singleChance + 0.24 + difficulty * 0.26; // 24% -> 50%
+    if (roll < singleChance) pattern = 0;
+    else if (roll < gateChance) pattern = 1;
     else pattern = 2;
-    if (pattern === this.lastPattern && Math.random() < 0.65) {
+    if (pattern === this.lastPattern && difficulty > 0.2 && Math.random() < 0.65) {
       pattern = (pattern + 1) % 3;
     }
     this.lastPattern = pattern;
@@ -650,33 +804,32 @@ export class NeonDriftGame {
     let extraDist = 0;
 
     if (pattern === 0) {
-      // Single threat (invites aggressive Near Misses)
-      const kind: 'car' | 'barrier' = Math.random() < 0.3 ? 'barrier' : 'car';
+      const kind: 'car' | 'barrier' = Math.random() < 0.25 + difficulty * 0.15 ? 'barrier' : 'car';
       this.addObstacle(otherLanes[0], spawnZ, kind, accents);
     } else if (pattern === 1) {
       // Synchronized Twin Gate leaving nextSafe wide open!
-      const kind: 'car' | 'barrier' = Math.random() < 0.36 ? 'barrier' : 'car';
+      const kind: 'car' | 'barrier' = Math.random() < 0.34 + difficulty * 0.14 ? 'barrier' : 'car';
       const p1 = this.addObstacle(otherLanes[0], spawnZ, kind, accents);
       const p2 = this.addObstacle(otherLanes[1], spawnZ, kind, accents);
       if (p1 && p2) {
         extraDist = 10;
-        // Occasionally place a guiding crystal right inside the open gate!
         if (Math.random() < 0.42) this.spawnPickupInLane(nextSafe, spawnZ - 1);
       }
     } else {
       // Staggered S-Chicane: weave past lane A, then shift past lane B for double Near Miss
       const firstLane = otherLanes[0];
       const secondLane = otherLanes[1];
+      const chicaneGap = 24 + difficulty * 10;
       this.addObstacle(firstLane, spawnZ, 'car', accents);
-      this.addObstacle(secondLane, spawnZ - 26, 'car', accents);
-      extraDist = 24;
+      this.addObstacle(secondLane, spawnZ - chicaneGap, 'car', accents);
+      extraDist = chicaneGap;
     }
 
     this.safeLane = nextSafe;
 
-    // 3. Distance + minimum-time wave pacing (stays readable & rhythmic even at full Nitro)
-    const minDist = Math.max(36, 52 - difficulty * 12) + extraDist + Math.random() * 10;
-    const minTime = Math.max(0.48, 0.74 - difficulty * 0.2) + (extraDist > 15 ? 0.22 : 0);
+    // 3. Dino-style progressive density: spacious early, tight & rhythmic at high speed (always dodgeable)
+    const minDist = Math.max(36, 62 - difficulty * 22) + extraDist + Math.random() * 10;
+    const minTime = Math.max(0.36, 0.92 - difficulty * 0.52) + (extraDist > 15 ? 0.18 : 0);
     this.waveCooldownDist = minDist;
     this.waveCooldownTime = minTime;
   }
@@ -704,10 +857,11 @@ export class NeonDriftGame {
 
   private spawnPickup() {
     // Prefer the guaranteed safe lane (or a clear adjacent lane) so pickups are always reachable
+    const z0 = this.getSpawnZ(this.getBaseSpeed()) + 4;
     const preferred = [this.safeLane, 0, 1, 2].filter((v, i, a) => a.indexOf(v) === i);
     for (const lane of preferred) {
-      if (this.isLaneSafeAt(lane, -166, 0)) {
-        this.spawnPickupInLane(lane, -166);
+      if (this.isLaneSafeAt(lane, z0, 0)) {
+        this.spawnPickupInLane(lane, z0);
         return;
       }
     }
@@ -903,9 +1057,9 @@ export class NeonDriftGame {
         this.nitro = Math.min(100, this.nitro + dt * 7.2);
       }
 
-      // Smooth responsive lateral velocity
-      const targetVx = steerInput * (nitroOn ? 14.5 : 12.6);
-      this.carVx += (targetVx - this.carVx) * Math.min(1, dt * 13);
+      // Smooth responsive lateral velocity (scales with speed like an arcade pro racer)
+      const targetVx = steerInput * this.getSteerSpeed(baseSpeed, nitroOn);
+      this.carVx += (targetVx - this.carVx) * Math.min(1, dt * 14);
       this.carX = THREE.MathUtils.clamp(this.carX + this.carVx * dt, -ROAD_HALF + 1.05, ROAD_HALF - 1.05);
 
       // Score & combo
@@ -915,6 +1069,25 @@ export class NeonDriftGame {
         if (this.comboTimer <= 0) this.combo = 1;
       }
       if (this.invuln > 0) this.invuln -= dt;
+
+      // Dino-style speed milestones (25k / 50k / 75k) + 100k+ alternating day/night color shift
+      if (this.score >= HYPER_SHIFT_SCORE) {
+        const phase = Math.floor((this.score - HYPER_SHIFT_SCORE) / HYPER_SHIFT_STEP);
+        if (phase !== this.hyperPhase) {
+          this.hyperPhase = phase;
+          const cycle = HYPER_CYCLES[phase % HYPER_CYCLES.length];
+          this.targetPalette = cycle.palette ?? this.basePalette();
+          this.cb.onSfx?.('shield');
+          this.popup(this.lang === 'en' ? cycle.en : cycle.pt);
+        }
+      } else {
+        const step = Math.floor(this.score / 25_000);
+        if (step > this.speedMilestone) {
+          this.speedMilestone = step;
+          this.cb.onSfx?.('collect');
+          this.popup(this.lang === 'en' ? `⚡ SPEED UP! ${step * 25}K` : `⚡ ACELERANDO! ${step * 25}K`);
+        }
+      }
 
       // Drift sparks on sharp steer
       this.driftSparkTimer -= dt;
@@ -945,6 +1118,7 @@ export class NeonDriftGame {
     this.travel += dt * this.speed;
     this.terrainU.uTravel.value = this.travel;
     this.sunU.uTime.value = t;
+    this.lerpPalette(dt);
 
     // Recycle palms & light gates
     for (const p of this.palms) {
@@ -1055,7 +1229,7 @@ export class NeonDriftGame {
 
     // Higher chase camera for clear visibility of all 3 lanes ahead
     this.shake = Math.max(0, this.shake - dt * 2.4);
-    const targetFov = nitroOn ? 74 : 60 + Math.min(6, (this.speed - 38) * 0.12);
+    const targetFov = nitroOn ? 75 : 59 + Math.min(10, Math.max(0, this.speed - 30) * 0.1);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 6);
     this.camera.updateProjectionMatrix();
     const sx = (Math.random() - 0.5) * this.shake * 0.65;
@@ -1067,8 +1241,11 @@ export class NeonDriftGame {
     this.camera.position.z = this.camZ;
     this.camera.lookAt(this.carX * 0.32, 0.85, -24);
     this.camera.rotation.z = -steerInput * 0.025;
-    const targetBloom = nitroOn ? 0.52 : 0.36;
-    this.bloom.strength += (targetBloom - this.bloom.strength) * Math.min(1, dt * 7.5);
+    const isLight = Boolean(this.targetPalette.light);
+    const targetBloom = isLight ? (nitroOn ? 0.3 : 0.2) : (nitroOn ? 0.52 : 0.36);
+    const targetThresh = isLight ? 0.88 : 0.62;
+    this.bloom.strength += (targetBloom - this.bloom.strength) * Math.min(1, dt * 5);
+    this.bloom.threshold += (targetThresh - this.bloom.threshold) * Math.min(1, dt * 4);
 
     // HUD updates
     if (playing) {

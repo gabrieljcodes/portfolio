@@ -14,7 +14,7 @@ interface Env {
   };
 }
 
-const MAX_SCORE = 500_000;
+const MAX_SCORE = 2_000_000;
 const TOP_LIMIT = 10;
 const STORE_LIMIT = 100;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
