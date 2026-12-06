@@ -42,6 +42,9 @@ type Particle = {
 const LANES = [-3.1, 0, 3.1];
 const ROAD_HALF = 4.9;
 const HI_KEY = 'neondrift_hi';
+const RIVAL_SPEED = 16;
+const NITRO_START_MIN = 12;
+const NITRO_UNLOCK_MIN = 22;
 
 const NOISE_GLSL = /* glsl */ `
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -145,10 +148,16 @@ export class NeonDriftGame {
   private combo = 1;
   private comboTimer = 0;
   private nitro = 65; // 0..100
+  private nitroActive = false;
+  private nitroLocked = false;
+  private camZ = 8.5;
   private shieldOn = false;
   private invuln = 0;
   private shake = 0;
-  private spawnTimer = 0;
+  private safeLane = 1;
+  private waveCooldownDist = 0;
+  private waveCooldownTime = 0;
+  private lastPattern = -1;
   private pickupTimer = 0;
   private nitroWasOn = false;
   private driftSparkTimer = 0;
@@ -439,11 +448,18 @@ export class NeonDriftGame {
     this.combo = 1;
     this.comboTimer = 0;
     this.nitro = 70;
+    this.nitroActive = false;
+    this.nitroLocked = false;
+    this.nitroWasOn = false;
+    this.camZ = 8.5;
     this.shieldOn = false;
     this.invuln = 0;
     this.shake = 0;
-    this.spawnTimer = 0.7;
-    this.pickupTimer = 0.4;
+    this.safeLane = 1;
+    this.waveCooldownDist = 28;
+    this.waveCooldownTime = 0.55;
+    this.lastPattern = -1;
+    this.pickupTimer = 0.7;
     this.overlayTitle.hidden = true;
     this.overlayOver.hidden = true;
     this.cb.onSfx?.('start');
@@ -483,36 +499,193 @@ export class NeonDriftGame {
     }
   }
 
-  private spawnWave() {
-    // Pick 1 or 2 lanes to block (always leave at least 1 lane open!)
-    const lanes = [0, 1, 2].sort(() => Math.random() - 0.5);
-    const blockCount = this.speed > 56 && Math.random() < 0.42 ? 2 : 1;
-    const accents = ['#ff2bd6', '#ffe66d', '#00f0ff', '#ff6b35'];
-
-    for (let i = 0; i < blockCount; i++) {
-      const lane = lanes[i];
-      const isBarrier = Math.random() < 0.32;
-      const mesh = isBarrier ? createLaserBarrier() : createRivalCar(accents[Math.floor(Math.random() * accents.length)]);
-      mesh.position.set(LANES[lane], 0, -160 - i * 10);
-      this.scene.add(mesh);
-      this.obstacles.push({
-        mesh,
-        kind: isBarrier ? 'barrier' : 'car',
-        lane,
-        speed: isBarrier ? 0 : 12 + Math.random() * 10,
-        halfW: isBarrier ? 1.25 : 0.92,
-        halfL: isBarrier ? 0.55 : 1.95,
-        passed: false,
-        nearMissed: false,
-      });
-    }
+  private getBaseSpeed() {
+    return Math.min(82, 42 + this.score * 0.0045);
   }
 
-  private spawnPickup() {
-    const lane = Math.floor(Math.random() * 3);
-    // Avoid overlapping an obstacle right at spawn z
-    if (this.obstacles.some((o) => o.lane === lane && o.mesh.position.z < -130)) return;
-    const isShield = !this.shieldOn && Math.random() < 0.12;
+  /**
+   * Computes the arrival time window [tStart, tEnd] at z = 0 for an obstacle
+   * given a hypothetical player speed v. Includes car half-length + clearance.
+   */
+  private arrivalWindow(z: number, obsSpeed: number, halfL: number, vPlayer: number, padMeters = 4.6) {
+    const rel = Math.max(12, vPlayer - obsSpeed);
+    const dist = Math.max(0, -z);
+    const tCenter = dist / rel;
+    const halfT = (halfL + 1.65 + padMeters) / rel;
+    return [tCenter - halfT, tCenter + halfT] as const;
+  }
+
+  /**
+   * Checks whether placing a candidate obstacle could EVER:
+   *  1. Overlap or overtake an existing obstacle in the same lane before reaching z = 0, OR
+   *  2. Combine with existing obstacles in the other two lanes to seal all 3 lanes at z = 0
+   *     (checked across normal, mid, and full-nitro player speeds!).
+   */
+  private canPlaceObstacle(lane: number, z0: number, obsSpeed: number, halfL: number): boolean {
+    const base = this.getBaseSpeed();
+    const testSpeeds = [base, base * 1.24, base * 1.48];
+    const switchBuffer = 0.36; // seconds needed to cleanly shift 1 lane
+
+    // 1. Same-lane physical separation at spawn & at arrival (prevents catch-up stacking)
+    for (const o of this.obstacles) {
+      if (o.lane !== lane) continue;
+      if (Math.abs(o.mesh.position.z - z0) < o.halfL + halfL + 14) return false;
+      for (const v of testSpeeds) {
+        const [a0, a1] = this.arrivalWindow(z0, obsSpeed, halfL, v, 5.5);
+        const [b0, b1] = this.arrivalWindow(o.mesh.position.z, o.speed, o.halfL, v, 5.5);
+        if (a0 <= b1 && b0 <= a1) return false;
+      }
+    }
+
+    // 2. Cross-lane 3-lane wall prevention across all reachable speeds
+    const otherLanes = [0, 1, 2].filter((l) => l !== lane);
+    for (const v of testSpeeds) {
+      const [c0, c1] = this.arrivalWindow(z0, obsSpeed, halfL, v, 4.2);
+      const winStart = c0 - switchBuffer;
+      const winEnd = c1 + switchBuffer;
+
+      let blockedOtherCount = 0;
+      for (const ol of otherLanes) {
+        const olBlocked = this.obstacles.some((o) => {
+          if (o.lane !== ol || o.mesh.position.z > 4) return false;
+          const [o0, o1] = this.arrivalWindow(o.mesh.position.z, o.speed, o.halfL, v, 4.2);
+          return o0 <= winEnd && o1 >= winStart;
+        });
+        if (olBlocked) blockedOtherCount++;
+      }
+      if (blockedOtherCount >= 2) return false;
+    }
+
+    return true;
+  }
+
+  /** Verifies a lane has a clear corridor around a wave's arrival time across all speeds. */
+  private isLaneSafeAt(lane: number, z0: number, refSpeed: number): boolean {
+    const base = this.getBaseSpeed();
+    const testSpeeds = [base, base * 1.24, base * 1.48];
+    for (const v of testSpeeds) {
+      const [w0, w1] = this.arrivalWindow(z0, refSpeed, 2.0, v, 6.0);
+      const hit = this.obstacles.some((o) => {
+        if (o.lane !== lane || o.mesh.position.z > 4) return false;
+        const [o0, o1] = this.arrivalWindow(o.mesh.position.z, o.speed, o.halfL, v, 5.0);
+        return o0 <= w1 + 0.3 && o1 >= w0 - 0.3;
+      });
+      if (hit) return false;
+    }
+    return true;
+  }
+
+  private addObstacle(lane: number, z0: number, kind: 'car' | 'barrier', accents: string[]): boolean {
+    let obsKind = kind;
+    let obsSpeed = obsKind === 'barrier' ? 0 : RIVAL_SPEED;
+    let halfL = obsKind === 'barrier' ? 0.55 : 1.95;
+
+    // If a barrier would catch up to slower cars in other lanes, try demoting to a traffic-speed car
+    if (!this.canPlaceObstacle(lane, z0, obsSpeed, halfL)) {
+      if (obsKind === 'barrier' && this.canPlaceObstacle(lane, z0, RIVAL_SPEED, 1.95)) {
+        obsKind = 'car';
+        obsSpeed = RIVAL_SPEED;
+        halfL = 1.95;
+      } else {
+        return false;
+      }
+    }
+
+    const mesh = obsKind === 'barrier'
+      ? createLaserBarrier()
+      : createRivalCar(accents[Math.floor(Math.random() * accents.length)]);
+    mesh.position.set(LANES[lane], 0, z0);
+    this.scene.add(mesh);
+    this.obstacles.push({
+      mesh,
+      kind: obsKind,
+      lane,
+      speed: obsSpeed,
+      halfW: obsKind === 'barrier' ? 1.25 : 0.92,
+      halfL,
+      passed: false,
+      nearMissed: false,
+    });
+    return true;
+  }
+
+  private spawnWave() {
+    const accents = ['#ff2bd6', '#ffe66d', '#00f0ff', '#ff6b35'];
+    const base = this.getBaseSpeed();
+    const spawnZ = -170;
+
+    // 1. Pick the next guaranteed safe corridor (prefer ±1 lane shifts for smooth, fair flow)
+    const candidates = [0, 1, 2].filter((l) => Math.abs(l - this.safeLane) <= 1);
+    // Favor changing lanes (70%) for fun slalom rhythm instead of staying straight forever
+    candidates.sort((a, b) => {
+      const aMove = a !== this.safeLane ? 0 : 1;
+      const bMove = b !== this.safeLane ? 0 : 1;
+      if (aMove !== bMove) return Math.random() < 0.72 ? aMove - bMove : bMove - aMove;
+      return Math.random() - 0.5;
+    });
+
+    const nextSafe = candidates.find((l) => this.isLaneSafeAt(l, spawnZ, RIVAL_SPEED));
+    if (nextSafe === undefined) {
+      // Road ahead is still busy — wait a short stretch instead of forcing a deadlock
+      this.waveCooldownDist = 14;
+      this.waveCooldownTime = 0.22;
+      return;
+    }
+
+    const otherLanes = [0, 1, 2].filter((l) => l !== nextSafe).sort(() => Math.random() - 0.5);
+    const difficulty = Math.min(1, (base - 42) / 36); // 0..1
+
+    // 2. Pick a curated, fun arcade pattern (never 3 lanes, never boring repeats)
+    // 0: single threat | 1: twin gate (2 cars or 2 barriers) | 2: staggered S-chicane
+    let pattern = 0;
+    const roll = Math.random();
+    if (roll < 0.34 - difficulty * 0.14) pattern = 0;
+    else if (roll < 0.72) pattern = 1;
+    else pattern = 2;
+    if (pattern === this.lastPattern && Math.random() < 0.65) {
+      pattern = (pattern + 1) % 3;
+    }
+    this.lastPattern = pattern;
+
+    let extraDist = 0;
+
+    if (pattern === 0) {
+      // Single threat (invites aggressive Near Misses)
+      const kind: 'car' | 'barrier' = Math.random() < 0.3 ? 'barrier' : 'car';
+      this.addObstacle(otherLanes[0], spawnZ, kind, accents);
+    } else if (pattern === 1) {
+      // Synchronized Twin Gate leaving nextSafe wide open!
+      const kind: 'car' | 'barrier' = Math.random() < 0.36 ? 'barrier' : 'car';
+      const p1 = this.addObstacle(otherLanes[0], spawnZ, kind, accents);
+      const p2 = this.addObstacle(otherLanes[1], spawnZ, kind, accents);
+      if (p1 && p2) {
+        extraDist = 10;
+        // Occasionally place a guiding crystal right inside the open gate!
+        if (Math.random() < 0.42) this.spawnPickupInLane(nextSafe, spawnZ - 1);
+      }
+    } else {
+      // Staggered S-Chicane: weave past lane A, then shift past lane B for double Near Miss
+      const firstLane = otherLanes[0];
+      const secondLane = otherLanes[1];
+      this.addObstacle(firstLane, spawnZ, 'car', accents);
+      this.addObstacle(secondLane, spawnZ - 26, 'car', accents);
+      extraDist = 24;
+    }
+
+    this.safeLane = nextSafe;
+
+    // 3. Distance + minimum-time wave pacing (stays readable & rhythmic even at full Nitro)
+    const minDist = Math.max(36, 52 - difficulty * 12) + extraDist + Math.random() * 10;
+    const minTime = Math.max(0.48, 0.74 - difficulty * 0.2) + (extraDist > 15 ? 0.22 : 0);
+    this.waveCooldownDist = minDist;
+    this.waveCooldownTime = minTime;
+  }
+
+  private spawnPickupInLane(lane: number, z0 = -166) {
+    // Never overlap an obstacle or existing pickup near spawn
+    if (this.obstacles.some((o) => o.lane === lane && Math.abs(o.mesh.position.z - z0) < 16)) return;
+    if (this.pickups.some((p) => p.lane === lane && Math.abs(p.mesh.position.z - z0) < 18)) return;
+    const isShield = !this.shieldOn && Math.random() < 0.13;
     const g = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: isShield ? '#05ffa1' : '#00f0ff' });
     const core = new THREE.Mesh(
@@ -524,9 +697,20 @@ export class NeonDriftGame {
       new THREE.MeshBasicMaterial({ color: isShield ? '#ffe66d' : '#ff2bd6' }),
     );
     g.add(core, ring);
-    g.position.set(LANES[lane], 0.95, -160);
+    g.position.set(LANES[lane], 0.95, z0);
     this.scene.add(g);
     this.pickups.push({ mesh: g, kind: isShield ? 'shield' : 'crystal', lane, taken: false });
+  }
+
+  private spawnPickup() {
+    // Prefer the guaranteed safe lane (or a clear adjacent lane) so pickups are always reachable
+    const preferred = [this.safeLane, 0, 1, 2].filter((v, i, a) => a.indexOf(v) === i);
+    for (const lane of preferred) {
+      if (this.isLaneSafeAt(lane, -166, 0)) {
+        this.spawnPickupInLane(lane, -166);
+        return;
+      }
+    }
   }
 
   private gameOver() {
@@ -679,22 +863,48 @@ export class NeonDriftGame {
     const right = this.keys.has('arrowright') || this.keys.has('d') || this.touchSteer > 0;
     const steerInput = playing ? (right ? 1 : 0) - (left ? 1 : 0) : Math.sin(t * 0.6) * 0.25;
     const wantNitro = playing && (this.keys.has(' ') || this.keys.has('arrowup') || this.keys.has('w') || this.touchNitro);
-    const nitroOn = wantNitro && this.nitro > 4;
+
+    // Hysteresis + overheat lockout so holding Nitro at 0% never flickers ON/OFF
+    if (!playing) {
+      this.nitroActive = false;
+      this.nitroLocked = false;
+    } else if (this.nitroActive) {
+      if (!wantNitro || this.nitro <= 0.1) {
+        this.nitroActive = false;
+        if (this.nitro <= 0.1) this.nitroLocked = true;
+      }
+    } else {
+      if (this.nitroLocked && this.nitro >= NITRO_UNLOCK_MIN) {
+        this.nitroLocked = false;
+      }
+      if (wantNitro && !this.nitroLocked && this.nitro >= NITRO_START_MIN) {
+        this.nitroActive = true;
+      }
+    }
+    const nitroOn = this.nitroActive;
 
     if (nitroOn && !this.nitroWasOn) this.cb.onSfx?.('nitro');
     this.nitroWasOn = nitroOn;
 
     // Speed & Steering physics
     if (playing) {
-      const baseSpeed = Math.min(82, 42 + this.score * 0.0045);
+      const baseSpeed = this.getBaseSpeed();
       const targetSpeed = nitroOn ? baseSpeed * 1.48 : baseSpeed;
       this.speed += (targetSpeed - this.speed) * Math.min(1, dt * 4.5);
 
-      if (nitroOn) this.nitro = Math.max(0, this.nitro - dt * 32);
-      else this.nitro = Math.min(100, this.nitro + dt * 6.5);
+      if (nitroOn) {
+        this.nitro = Math.max(0, this.nitro - dt * 32);
+        if (this.nitro <= 0.1) {
+          this.nitro = 0;
+          this.nitroActive = false;
+          this.nitroLocked = true;
+        }
+      } else {
+        this.nitro = Math.min(100, this.nitro + dt * 7.2);
+      }
 
       // Smooth responsive lateral velocity
-      const targetVx = steerInput * (nitroOn ? 14.5 : 12.2);
+      const targetVx = steerInput * (nitroOn ? 14.5 : 12.6);
       this.carVx += (targetVx - this.carVx) * Math.min(1, dt * 13);
       this.carX = THREE.MathUtils.clamp(this.carX + this.carVx * dt, -ROAD_HALF + 1.05, ROAD_HALF - 1.05);
 
@@ -713,16 +923,16 @@ export class NeonDriftGame {
         this.spawnParticles(new THREE.Vector3(this.carX - steerInput * 0.7, 0.12, 1.35), nitroOn ? '#00f0ff' : '#ffe66d', 2, 3.2);
       }
 
-      // Spawners
-      this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
+      // Distance + time gated wave spawner (guaranteed solvable, never cramped under Nitro)
+      this.waveCooldownDist -= dt * this.speed;
+      this.waveCooldownTime -= dt;
+      if (this.waveCooldownDist <= 0 && this.waveCooldownTime <= 0) {
         this.spawnWave();
-        this.spawnTimer = Math.max(0.46, 1.28 - (this.speed - 40) * 0.014) * (0.85 + Math.random() * 0.35);
       }
       this.pickupTimer -= dt;
       if (this.pickupTimer <= 0) {
         this.spawnPickup();
-        this.pickupTimer = 0.85 + Math.random() * 0.9;
+        this.pickupTimer = 1.05 + Math.random() * 0.9;
       }
     } else if (this.state === 'over') {
       this.speed += (0 - this.speed) * Math.min(1, dt * 3.5);
@@ -852,10 +1062,13 @@ export class NeonDriftGame {
     const sy = (Math.random() - 0.5) * this.shake * 0.45;
     this.camera.position.x += (this.carX * 0.55 - this.camera.position.x) * Math.min(1, dt * 7) + sx;
     this.camera.position.y = (this.state === 'title' ? 3.2 : 4.35) + sy;
-    this.camera.position.z = this.state === 'title' ? 7.0 + Math.sin(t * 0.5) * 0.4 : 8.5 + (nitroOn ? 0.55 : 0);
+    const targetCamZ = this.state === 'title' ? 7.0 + Math.sin(t * 0.5) * 0.4 : 8.5 + (nitroOn ? 0.55 : 0);
+    this.camZ += (targetCamZ - this.camZ) * Math.min(1, dt * 7.5);
+    this.camera.position.z = this.camZ;
     this.camera.lookAt(this.carX * 0.32, 0.85, -24);
     this.camera.rotation.z = -steerInput * 0.025;
-    this.bloom.strength = nitroOn ? 0.52 : 0.36;
+    const targetBloom = nitroOn ? 0.52 : 0.36;
+    this.bloom.strength += (targetBloom - this.bloom.strength) * Math.min(1, dt * 7.5);
 
     // HUD updates
     if (playing) {
@@ -865,6 +1078,7 @@ export class NeonDriftGame {
       this.hudCombo.classList.toggle('hot', this.combo >= 3);
       this.hudNitro.style.setProperty('--n', `${this.nitro.toFixed(1)}%`);
       this.hudNitro.classList.toggle('burning', nitroOn);
+      this.hudNitro.classList.toggle('recharging', this.nitroLocked);
       this.hudShield.hidden = !this.shieldOn;
     }
 

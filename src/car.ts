@@ -266,6 +266,11 @@ export function createPlayerCar(): PlayerCarRig {
   shield.visible = false;
   group.add(shield);
 
+  let nitroBlend = 0;
+  const colNormal = new THREE.Color('#ff2bd6');
+  const colNitro = new THREE.Color('#00f0ff');
+  const colBlend = new THREE.Color();
+
   return {
     group,
     body,
@@ -275,11 +280,14 @@ export function createPlayerCar(): PlayerCarRig {
     underglow,
     taillightMat,
     update(dt, steer, speed, nitro, shieldOn, t) {
+      // Smoothly blend nitro visual intensity so exhaust/hover/underglow never flicker
+      nitroBlend += ((nitro ? 1 : 0) - nitroBlend) * Math.min(1, dt * 10);
+
       // Body roll, yaw, and subtle engine hover bounce
       body.rotation.z += (-steer * 0.14 - body.rotation.z) * Math.min(1, dt * 11);
       body.rotation.y += (-steer * 0.11 - body.rotation.y) * Math.min(1, dt * 10);
-      body.position.y = Math.sin(t * 28) * 0.008 + (nitro ? 0.03 : 0);
-      body.rotation.x += ((nitro ? 0.045 : 0) - body.rotation.x) * Math.min(1, dt * 8);
+      body.position.y = Math.sin(t * 28) * 0.008 + nitroBlend * 0.03;
+      body.rotation.x += (nitroBlend * 0.045 - body.rotation.x) * Math.min(1, dt * 8);
 
       // Spin wheels
       const spin = dt * speed * 0.45;
@@ -289,14 +297,16 @@ export function createPlayerCar(): PlayerCarRig {
       }
 
       // Afterburner flames
-      const flicker = 0.85 + Math.sin(t * 55) * 0.25;
-      const fLen = (nitro ? 1.85 : 0.35 + Math.min(0.4, speed * 0.006)) * flicker;
-      const fRad = nitro ? 1.25 : 0.65;
+      const flicker = 0.88 + Math.sin(t * 52) * 0.18;
+      const baseLen = 0.35 + Math.min(0.4, speed * 0.006);
+      const fLen = (baseLen + (1.85 - baseLen) * nitroBlend) * flicker;
+      const fRad = 0.65 + 0.6 * nitroBlend;
+      colBlend.copy(colNormal).lerp(colNitro, nitroBlend);
       for (const f of flames) {
         f.scale.set(fRad, fRad, fLen);
-        (f.material as THREE.MeshBasicMaterial).color.set(nitro ? '#00f0ff' : '#ff2bd6');
+        (f.material as THREE.MeshBasicMaterial).color.copy(colBlend);
       }
-      (underglow.material as THREE.ShaderMaterial).uniforms.uColor.value.set(nitro ? '#00f0ff' : '#ff2bd6');
+      (underglow.material as THREE.ShaderMaterial).uniforms.uColor.value.copy(colBlend);
 
       shield.visible = shieldOn;
       if (shieldOn) {

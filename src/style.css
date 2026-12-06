@@ -881,6 +881,7 @@ body:not(.music) .eq i:nth-child(odd) { transform: scaleY(0.35); }
   transition: width 0.08s linear;
 }
 .g-nitro-track i.burning { background: linear-gradient(90deg, #fff, var(--cyan)); box-shadow: 0 0 22px #fff; }
+.g-nitro-track i.recharging { background: linear-gradient(90deg, #ff4d7d, var(--orange)); box-shadow: 0 0 10px rgba(255, 77, 125, 0.6); opacity: 0.8; }
 
 .g-popup {
   position: absolute; left: 50%; top: 24%; transform: translate(-50%, 10px) scale(0.8); z-index: 6;
