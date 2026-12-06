@@ -11,6 +11,10 @@
       {
         "name": "LEADERBOARD",
         "class_name": "LeaderboardDO"
+      },
+      {
+        "name": "FIGHT_ROOM",
+        "class_name": "FightRoomDO"
       }
     ]
   },
@@ -18,6 +22,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["LeaderboardDO"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["FightRoomDO"]
     }
   ]
 }

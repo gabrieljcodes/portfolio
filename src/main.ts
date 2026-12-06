@@ -10,6 +10,7 @@ import '@fontsource/dela-gothic-one/latin-400.css';
 import { RetroScene } from './scene';
 import { Synthwave, TRACKS } from './audio';
 import { NeonDriftGame } from './game';
+import { CyberFighterGame } from './fighter-game';
 import { ArcadeRoomScene } from './arcade-room';
 import { CABINETS, isPlayableGameId, type CabinetId, type PlayableGameId } from './arcade-catalog';
 import {
@@ -623,6 +624,12 @@ const COMMANDS: Record<string, { run: (args: string[]) => void | Promise<void> }
   jogar: {
     run: (a) => {
       const q = (a[0] || '').toLowerCase();
+      if (q.startsWith('lut') || q.startsWith('fig') || q.startsWith('str') || q === '5' || (!q && selectedCabinet === 'fighter')) {
+        print("🥊  CYBER FIGHTER '84...");
+        selectCabinet('fighter');
+        setTimeout(() => openFighter(), 250);
+        return;
+      }
       let target: PlayableGameId = isPlayableGameId(selectedCabinet) ? selectedCabinet : 'neondrift';
       if (q.startsWith('inv') || q === '2') target = 'invaders';
       else if (q.startsWith('br') || q.startsWith('ark') || q === '3') target = 'breaker';
@@ -792,7 +799,11 @@ function renderCabinetDeck() {
   $('#arcade-keys').innerHTML = copy.keys.map((k) => `<li>${k}</li>`).join('');
   $('#arcade-rank-title').textContent = `👑 ${a.rankTitle} // ${meta.title}`;
 
-  if (meta.playable && isPlayableGameId(meta.id)) {
+  if (meta.id === 'fighter') {
+    arcadeHi.textContent = '1v1 VS';
+    arcadeCtaBtn.disabled = false;
+    arcadeCtaBtn.textContent = a.cta;
+  } else if (meta.playable && isPlayableGameId(meta.id)) {
     arcadeHi.textContent = String(game.getHighScore(meta.id)).padStart(6, '0');
     arcadeCtaBtn.disabled = false;
     arcadeCtaBtn.textContent = a.cta;
@@ -849,8 +860,8 @@ function renderLeaderboard() {
   renderStageLeaderboard(game.getActiveGame());
 
   if (!isPlayableGameId(selectedCabinet)) {
-    arcadeChampVal.textContent = `🔒 ${a.champSoon}`;
-    arcadeRankCount.textContent = '';
+    arcadeChampVal.textContent = `🥊 ${a.champSoon}`;
+    arcadeRankCount.textContent = '4 FIGHTERS · 3 STAGES';
     arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankSoon}</td></tr>`;
     return;
   }
@@ -968,7 +979,31 @@ const game = new NeonDriftGame($('#arcade-stage'), {
   },
 });
 
+const fighterGame = new CyberFighterGame($('#fight-stage'), {
+  onSfx: (k) => synth.gameSfx(k),
+  onToast: (m) => toast(m),
+  onClose: () => {
+    document.body.classList.remove('in-game');
+    scene?.setPaused(false);
+    arcadeRoom?.setPaused(false);
+  },
+});
+
+function openFighter(inviteCode?: string) {
+  synth.sfx('click');
+  setDeckOpen(false);
+  scene?.setPaused(true);
+  arcadeRoom?.setPaused(true);
+  document.body.classList.add('in-game');
+  fighterGame.setLang(lang);
+  fighterGame.open(inviteCode);
+}
+
 function openGame(target?: PlayableGameId) {
+  if (!target && selectedCabinet === 'fighter') {
+    openFighter();
+    return;
+  }
   const gameId = target ?? (isPlayableGameId(selectedCabinet) ? selectedCabinet : null);
   if (!gameId) return;
   synth.sfx('click');
@@ -1003,7 +1038,8 @@ try {
       selectCabinet(id);
     },
     onLaunch: (id) => {
-      if (isPlayableGameId(id)) openGame(id);
+      if (id === 'fighter') openFighter();
+      else if (isPlayableGameId(id)) openGame(id);
     },
   });
 } catch {
@@ -1025,6 +1061,7 @@ function applyLang(next: Lang, notify = false, initial = false) {
   document.documentElement.lang = c.htmlLang;
   document.title = c.pageTitle;
   game.setLang(lang);
+  fighterGame.setLang(lang);
 
   // Navbar links & tooltips
   (Object.keys(c.nav) as (keyof typeof c.nav)[]).forEach((k) => {
@@ -1188,3 +1225,10 @@ $('.nav-logo').addEventListener('click', () => { synth.sfx('click'); scene?.kick
 /* ================= BOOTSTRAP ================= */
 applyLang(lang, false, true);
 fetchGithubStats();
+
+// Auto-open Cyber Fighter online lobby if visited via ?fight=CODE invite link
+const fightInvite = new URLSearchParams(location.search).get('fight');
+if (fightInvite) {
+  selectCabinet('fighter');
+  openFighter(fightInvite);
+}

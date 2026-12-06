@@ -1,5 +1,5 @@
 export type PlayableGameId = 'neondrift' | 'invaders' | 'breaker' | 'guitar';
-export type CabinetId = PlayableGameId;
+export type CabinetId = PlayableGameId | 'fighter';
 
 export type CabinetMeta = {
   id: CabinetId;
@@ -62,6 +62,18 @@ export const CABINETS: readonly CabinetMeta[] = [
     accent2: '#38bdf8',
     playable: true,
     hiKey: 'guitar_hi',
+  },
+  {
+    id: 'fighter',
+    num: '05',
+    icon: '🥊',
+    title: "CYBER FIGHTER '84",
+    year: "'84",
+    jp: '格闘アリーナ',
+    accent: '#ef4444',
+    accent2: '#f59e0b',
+    playable: true,
+    hiKey: '',
   },
 ] as const;
 

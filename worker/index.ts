@@ -8,6 +8,7 @@ import {
 } from '../shared/sim';
 import { verifyBreakerReplay, verifyInvadersReplay } from '../shared/arcade-sims';
 import { verifyGuitarReplay } from '../shared/guitar-sim';
+export { FightRoomDO } from './fight-room';
 
 type GameId = 'neondrift' | 'invaders' | 'breaker' | 'guitar';
 const VALID_GAMES: readonly GameId[] = ['neondrift', 'invaders', 'breaker', 'guitar'];
@@ -30,6 +31,10 @@ interface ActiveRunRow {
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   LEADERBOARD: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(request: Request): Promise<Response> };
+  };
+  FIGHT_ROOM: {
     idFromName(name: string): unknown;
     get(id: unknown): { fetch(request: Request): Promise<Response> };
   };
@@ -491,6 +496,14 @@ export class LeaderboardDO extends DurableObject {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/fight/ws' || url.pathname === '/api/fight/ws/') {
+      const room = (url.searchParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (room.length < 4) return new Response('Invalid room code', { status: 400 });
+      const id = env.FIGHT_ROOM.idFromName(`room-${room}`);
+      const stub = env.FIGHT_ROOM.get(id);
+      return stub.fetch(request);
+    }
 
     if (
       url.pathname === '/api/leaderboard' ||

@@ -228,7 +228,7 @@ function drawCabinetScreen(rig: CabinetRig, t: number, selected: boolean) {
     const px = Math.max(44, Math.min(w - 44, bx));
     ctx.fillStyle = '#00f0ff';
     ctx.fillRect(px - 28, 166, 56, 8);
-  } else {
+  } else if (id === 'guitar') {
     // Cabinet 4: SYNTH HERO '84 animated 4-lane Guitar Hero fretboard preview
     ctx.fillStyle = '#090612';
     ctx.fillRect(0, 0, w, h);
@@ -279,6 +279,58 @@ function drawCabinetScreen(rig: CabinetRig, t: number, selected: boolean) {
       ctx.arc(gx, gy, 2 + p * 2, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else {
+    // Cabinet 5: CYBER FIGHTER '84 live 2-fighter Street Fighter duel preview
+    ctx.fillStyle = '#0f0a1f';
+    ctx.fillRect(0, 0, w, h);
+
+    // Distant twilight skyline
+    ctx.fillStyle = '#1d1638';
+    for (let i = 0; i < 7; i++) {
+      const bh = 44 + ((i * 23) % 42);
+      ctx.fillRect(10 + i * 36, 128 - bh, 28, bh);
+    }
+
+    // Fighting floor
+    ctx.fillStyle = '#232038';
+    ctx.fillRect(0, 128, w, 64);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 128); ctx.lineTo(w, 128); ctx.stroke();
+
+    // Street Fighter mirrored health bars at top
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(14, 14, 96, 11);
+    ctx.fillRect(146, 14, 96, 11);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(16, 16, 78, 7);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(164, 16, 76, 7);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('VS', 128, 24);
+
+    // P1 & P2 silhouettes + energy Hadouken flying across!
+    const bob = Math.sin(t * 6) * 3;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(58, 86 + bob, 18, 42);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(56, 84 + bob, 22, 5);
+    ctx.fillStyle = '#a855f7';
+    ctx.fillRect(180, 86 - bob, 18, 42);
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(178, 84 - bob, 22, 5);
+
+    const fx = 84 + ((t * 110) % 92);
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(fx, 102, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(fx, 102, 4, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // CRT scanline overlay & subtle highlight when selected
@@ -565,12 +617,13 @@ export class ArcadeRoomScene {
     sign.position.set(0, 3.68, -2.35);
     this.scene.add(sign);
 
-    // Build all 4 sculpted 3D Arcade Cabinets arranged in a welcoming arc
+    // Build all 5 sculpted 3D Arcade Cabinets arranged in a welcoming arc
     const placements: [number, number, number][] = [
-      [-3.3, -0.35, 0.24],
-      [-1.1, -0.78, 0.08],
-      [1.1, -0.78, -0.08],
-      [3.3, -0.35, -0.24],
+      [-4.2, -0.18, 0.28],
+      [-2.1, -0.68, 0.14],
+      [0.0, -0.88, 0.0],
+      [2.1, -0.68, -0.14],
+      [4.2, -0.18, -0.28],
     ];
     CABINETS.forEach((meta, i) => {
       const [px, pz, ry] = placements[i];
@@ -689,9 +742,9 @@ export class ArcadeRoomScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
-    // Responsive camera distance so all 4 cabinets frame nicely on desktop & mobile
+    // Responsive camera distance so all 5 cabinets frame nicely on desktop & mobile
     const aspect = this.camera.aspect || 2.2;
-    const baseDist = aspect < 1.35 ? 6.2 : aspect < 1.85 ? 5.65 : 5.35;
+    const baseDist = aspect < 1.35 ? 6.8 : aspect < 1.85 ? 6.1 : 5.75;
     const targetX = this.camTargetX + this.mouseX * 0.38;
     const targetY = 2.08 - this.mouseY * 0.14;
 

@@ -166,7 +166,7 @@
           <div class="arcade-hall">
             <canvas id="arcade-room-canvas" aria-label="Fliperama 3D interativo"></canvas>
             <div class="hall-hud hall-hud-top">
-              <span class="hall-badge pixel" id="hall-badge">🕹️ GJ ARCADE '84 · 4 JOGOS 3D</span>
+              <span class="hall-badge pixel" id="hall-badge">🕹️ GJ ARCADE '84 · 5 JOGOS 3D</span>
               <div class="hall-nav">
                 <button type="button" class="hall-arrow" id="hall-prev" aria-label="Gabinete anterior">◀</button>
                 <span class="mono hall-counter" id="hall-counter">01 / 04</span>
@@ -360,6 +360,129 @@
         <button type="button" class="g-fbtn g-f1" id="gf-1">S</button>
         <button type="button" class="g-fbtn g-f2" id="gf-2">D</button>
         <button type="button" class="g-fbtn g-f3" id="gf-3">F</button>
+      </div>
+    </div>
+
+    <!-- ================= CYBER FIGHTER '84 (2.5D 1v1 ONLINE ARENA) ================= -->
+    <div id="fight-stage" class="arcade-stage fight-stage" aria-hidden="true" role="dialog" aria-label="Cyber Fighter '84 — Arena 3D">
+      <canvas id="fight-canvas"></canvas>
+
+      <div class="f-topbar">
+        <span class="f-ping mono" id="f-ping" hidden>0 ms</span>
+        <button type="button" class="tool g-exit-btn" id="f-exit" title="Sair da arena (ESC)">✕ SAIR</button>
+      </div>
+
+      <div class="f-hud" id="f-hud" hidden>
+        <div class="f-bars">
+          <div class="f-side f-side-p1">
+            <div class="f-name-row">
+              <span class="f-name mono" id="f-p1-name">P1 · RYUJI</span>
+              <span class="f-rounds" id="f-p1-rounds">○○</span>
+            </div>
+            <div class="f-hp-track">
+              <i class="f-hp-trail" id="f-p1-trail"></i>
+              <i class="f-hp-fill" id="f-p1-hp"></i>
+            </div>
+            <div class="f-sub-row">
+              <div class="f-super-track"><i id="f-p1-super"></i></div>
+              <span class="f-combo pixel" id="f-p1-combo"></span>
+            </div>
+          </div>
+
+          <div class="f-center-clock">
+            <span class="pixel" id="f-round">ROUND 1</span>
+            <strong class="mono" id="f-timer">60</strong>
+          </div>
+
+          <div class="f-side f-side-p2">
+            <div class="f-name-row">
+              <span class="f-rounds" id="f-p2-rounds">○○</span>
+              <span class="f-name mono" id="f-p2-name">KIRA · P2</span>
+            </div>
+            <div class="f-hp-track f-hp-p2">
+              <i class="f-hp-trail" id="f-p2-trail"></i>
+              <i class="f-hp-fill" id="f-p2-hp"></i>
+            </div>
+            <div class="f-sub-row f-sub-p2">
+              <span class="f-combo pixel" id="f-p2-combo"></span>
+              <div class="f-super-track"><i id="f-p2-super"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="f-announce" id="f-announce" aria-live="assertive"></div>
+
+      <div class="g-overlay f-lobby" id="f-lobby">
+        <p class="pixel g-sub">◄ THREE.JS 2.5D ARENA · WEBSOCKET 1v1 ►</p>
+        <h2 class="g-logo"><span class="chrome" data-text="CYBER FIGHTER">CYBER FIGHTER</span><em>'84</em></h2>
+        <p class="mono g-hint" id="f-controls-tip">A D mover · W pular · S defender · J soco · K chute · L / ESPAÇO especial</p>
+
+        <div class="f-lobby-box">
+          <div class="f-mode-tabs" role="tablist">
+            <button type="button" role="tab" id="f-tab-cpu" aria-selected="true">🤖 SOLO vs CPU</button>
+            <button type="button" role="tab" id="f-tab-online" aria-selected="false">🌐 ONLINE 1v1 (CÓDIGO)</button>
+          </div>
+
+          <div class="f-nick-row">
+            <label for="f-nick" class="pixel">NICK</label>
+            <input type="text" id="f-nick" maxlength="14" spellcheck="false" autocomplete="nickname" placeholder="GABRIEL84" />
+          </div>
+
+          <div class="f-fighters" id="f-fighters"></div>
+          <div class="f-stages" id="f-stages"></div>
+
+          <div class="f-action-panel" id="f-panel-cpu">
+            <button type="button" class="btn btn-neon" id="f-start-cpu">▶ LUTAR CONTRA CPU</button>
+          </div>
+
+          <div class="f-action-panel f-online-panel" id="f-panel-online" hidden>
+            <div class="f-online-controls">
+              <button type="button" class="btn btn-neon" id="f-create-room">+ CRIAR SALA COM CÓDIGO</button>
+              <div class="f-join-row">
+                <input type="text" id="f-room-in" maxlength="6" placeholder="CÓDIGO (EX: K9X4)" autocomplete="off" spellcheck="false" />
+                <button type="button" class="btn btn-ghost" id="f-join-room">▶ ENTRAR NA SALA</button>
+              </div>
+            </div>
+            <div class="f-room-wait" id="f-room-wait" hidden>
+              <div class="f-room-code-box">
+                <span class="pixel">ROOM CODE</span>
+                <strong class="mono" id="f-room-code">K9X4</strong>
+              </div>
+              <div class="f-room-btns">
+                <button type="button" class="btn btn-ghost" id="f-copy-code">📋 COPIAR CÓDIGO</button>
+                <button type="button" class="btn btn-ghost" id="f-copy-link">🔗 COPIAR LINK</button>
+                <button type="button" class="btn btn-ghost" id="f-cancel-room">✕ CANCELAR</button>
+              </div>
+            </div>
+            <p class="mono f-online-status" id="f-online-status" aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="g-overlay" id="f-over" hidden>
+        <p class="pixel g-crash">MATCH COMPLETE</p>
+        <h2 class="g-logo"><span class="chrome" id="f-over-title" data-text="VICTORY">VICTORY</span></h2>
+        <p class="mono g-hint" id="f-over-sub"></p>
+        <div class="g-over-btns">
+          <button type="button" class="btn btn-neon" id="f-rematch">↻ REVANCHE</button>
+          <button type="button" class="btn btn-ghost" id="f-back-lobby">↺ TROCAR LUTADOR</button>
+          <button type="button" class="btn btn-ghost" id="f-exit-over">⏏ VOLTAR AO FLIPERAMA</button>
+        </div>
+      </div>
+
+      <div class="f-touch" aria-label="Controles de luta">
+        <div class="f-dpad">
+          <button type="button" class="f-tbtn" id="ft-left" aria-label="Esquerda">◀</button>
+          <button type="button" class="f-tbtn" id="ft-crouch" aria-label="Defender">▼</button>
+          <button type="button" class="f-tbtn" id="ft-jump" aria-label="Pular">▲</button>
+          <button type="button" class="f-tbtn" id="ft-right" aria-label="Direita">▶</button>
+        </div>
+        <div class="f-atkpad">
+          <button type="button" class="f-tbtn f-atk-p" id="ft-punch">👊</button>
+          <button type="button" class="f-tbtn f-atk-k" id="ft-kick">🦵</button>
+          <button type="button" class="f-tbtn f-atk-s" id="ft-special">⚡</button>
+        </div>
       </div>
     </div>
 

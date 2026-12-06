@@ -1174,6 +1174,161 @@ body:not(.music) .eq i:nth-child(odd) { transform: scaleY(0.35); }
   .g-stat-champ { display: none; }
 }
 
+/* ================= CYBER FIGHTER '84 ARENA ================= */
+#fight-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.f-topbar {
+  position: absolute; top: 0.75rem; right: 1rem; z-index: 12;
+  display: flex; align-items: center; gap: 0.6rem;
+}
+.f-ping {
+  background: rgba(10, 8, 22, 0.8); border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc; padding: 0.35rem 0.65rem; border-radius: 5px; font-size: 1rem;
+}
+.f-hud {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+  padding: clamp(0.75rem, 2vw, 1.2rem) clamp(0.8rem, 3vw, 2.2rem);
+  pointer-events: none;
+}
+.f-hud[hidden] { display: none; }
+.f-bars {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: clamp(0.5rem, 1.8vw, 1.2rem);
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-right: 4.5rem;
+}
+.f-side { display: grid; gap: 0.3rem; }
+.f-name-row { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
+.f-name { font-size: clamp(0.95rem, 1.8vw, 1.25rem); color: #f8fafc; letter-spacing: 0.04em; }
+.f-rounds { color: #f59e0b; letter-spacing: 0.16em; font-size: 0.95rem; }
+.f-hp-track {
+  position: relative; height: 18px; border-radius: 4px; overflow: hidden;
+  background: rgba(15, 23, 42, 0.86); border: 2px solid rgba(226, 232, 240, 0.55);
+}
+.f-hp-trail, .f-hp-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; }
+.f-hp-p2 .f-hp-trail, .f-hp-p2 .f-hp-fill { left: auto; right: 0; }
+.f-hp-trail { background: #f59e0b; transition: width 0.1s linear; }
+.f-hp-fill { background: linear-gradient(90deg, #ef4444, #f59e0b 45%, #22c55e); }
+.f-hp-p2 .f-hp-fill { background: linear-gradient(270deg, #ef4444, #f59e0b 45%, #22c55e); }
+.f-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.f-super-track {
+  flex: 1; max-width: 200px; height: 8px; border-radius: 999px; overflow: hidden;
+  background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.45);
+}
+.f-super-track i { display: block; height: 100%; width: 30%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.08s linear; }
+.f-super-track i.ready { background: linear-gradient(90deg, #f59e0b, #fef08a); box-shadow: 0 0 12px #f59e0b; }
+.f-combo { font-size: 0.55rem; color: #fbbf24; text-shadow: 0 2px 0 #1e1b4b; }
+.f-center-clock {
+  display: grid; justify-items: center; gap: 0.1rem;
+  background: rgba(12, 10, 29, 0.88); border: 2px solid rgba(245, 158, 11, 0.65);
+  border-radius: 6px; padding: 0.25rem 0.75rem; min-width: 72px;
+}
+.f-center-clock .pixel { font-size: 0.38rem; color: #fbbf24; }
+.f-center-clock strong { font-size: 1.85rem; line-height: 1; color: #fff; }
+
+.f-announce {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) scale(0.75); z-index: 9;
+  font-family: var(--f-ui); font-weight: 900; font-style: italic;
+  font-size: clamp(2.2rem, 7vw, 4.6rem); color: #fef08a;
+  text-shadow: 0 4px 0 #991b1b, 0 0 24px rgba(245, 158, 11, 0.75);
+  opacity: 0; pointer-events: none; white-space: nowrap;
+}
+.f-announce.pop { animation: fpop 1.15s cubic-bezier(0.2, 0.9, 0.2, 1) forwards; }
+@keyframes fpop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -55%) scale(1.1); }
+}
+
+.f-lobby-box {
+  width: min(680px, 94vw);
+  background: rgba(12, 10, 28, 0.88);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 8px;
+  padding: 0.95rem 1.1rem 1.1rem;
+  display: grid; gap: 0.75rem;
+}
+.f-mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+.f-mode-tabs button {
+  padding: 0.55rem 0.7rem; border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--dim); font-family: var(--f-ui); font-weight: 700; font-size: 0.85rem; cursor: pointer;
+}
+.f-mode-tabs button[aria-selected="true"] {
+  color: #fff; background: rgba(56, 189, 248, 0.16); border-color: #38bdf8;
+}
+.f-nick-row { display: flex; align-items: center; gap: 0.65rem; }
+.f-nick-row label { font-size: 0.46rem; color: #38bdf8; }
+.f-nick-row input {
+  flex: 1; background: rgba(5, 4, 16, 0.9); border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 5px; padding: 0.4rem 0.7rem; color: #fff; font-family: var(--f-mono); font-size: 1.25rem;
+}
+.f-fighters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.48rem; }
+.f-pick-card {
+  display: grid; gap: 0.15rem; padding: 0.55rem 0.5rem; text-align: left;
+  background: rgba(8, 6, 20, 0.88); border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px; color: var(--ink); cursor: pointer; transition: border-color 0.16s, background 0.16s;
+}
+.f-pick-jp { font-family: var(--f-jp); font-size: 0.82rem; color: var(--fa, #38bdf8); opacity: 0.85; }
+.f-pick-card strong { font-family: var(--f-ui); font-size: 0.86rem; color: #fff; }
+.f-pick-card small { font-size: 0.82rem; color: var(--dim); line-height: 1.15; }
+.f-pick-card em { font-style: normal; font-size: 0.36rem; color: var(--fb, #fbbf24); margin-top: 0.15rem; }
+.f-pick-card[aria-pressed="true"] {
+  border-color: var(--fa, #38bdf8); background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 -3px 0 var(--fa, #38bdf8);
+}
+.f-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
+.f-stage-btn {
+  padding: 0.42rem 0.5rem; border-radius: 5px;
+  background: rgba(8, 6, 20, 0.82); border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--dim); font-family: var(--f-mono); font-size: 1rem; cursor: pointer;
+}
+.f-stage-btn[aria-pressed="true"] { border-color: var(--sa, #38bdf8); color: #fff; background: rgba(255, 255, 255, 0.08); }
+.f-action-panel { display: grid; gap: 0.55rem; }
+.f-action-panel[hidden] { display: none; }
+.f-action-panel .btn { justify-content: center; }
+.f-online-controls { display: grid; gap: 0.55rem; }
+.f-join-row { display: flex; gap: 0.5rem; }
+.f-join-row input {
+  flex: 1; background: rgba(5, 4, 16, 0.9); border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 5px; padding: 0.45rem 0.75rem; color: #fff;
+  font-family: var(--f-mono); font-size: 1.25rem; text-transform: uppercase; letter-spacing: 0.12em;
+}
+.f-room-wait { display: grid; gap: 0.55rem; padding: 0.7rem; border-radius: 6px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.45); }
+.f-room-wait[hidden] { display: none; }
+.f-room-code-box { display: flex; align-items: center; justify-content: center; gap: 0.9rem; }
+.f-room-code-box .pixel { font-size: 0.48rem; color: #38bdf8; }
+.f-room-code-box strong { font-size: 2.1rem; letter-spacing: 0.25em; color: #fef08a; }
+.f-room-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.f-room-btns .btn { padding: 0.42rem 0.75rem; font-size: 0.76rem; }
+.f-online-status { margin: 0; font-size: 1.05rem; color: #7dd3fc; min-height: 1.2em; }
+
+.f-touch {
+  position: absolute; left: 0; right: 0; bottom: 0.9rem; z-index: 7;
+  display: none; justify-content: space-between; align-items: center;
+  padding: 0 0.85rem; pointer-events: none;
+}
+.f-dpad, .f-atkpad { display: flex; gap: 0.4rem; pointer-events: auto; }
+.f-tbtn {
+  user-select: none; touch-action: none;
+  background: rgba(12, 10, 28, 0.82); border: 2px solid #38bdf8; color: #fff;
+  font-size: 1.15rem; padding: 0.7rem 0.9rem; border-radius: 10px;
+}
+.f-tbtn.down { background: #38bdf8; color: #090612; }
+.f-atk-p { border-color: #22c55e; }
+.f-atk-k { border-color: #f59e0b; }
+.f-atk-s { border-color: #f43f5e; }
+@media (pointer: coarse), (max-width: 760px) {
+  .f-touch { display: flex; }
+  .f-fighters { grid-template-columns: repeat(2, 1fr); }
+  .f-stages { grid-template-columns: 1fr; }
+  .f-bars { padding-right: 0; padding-top: 2.4rem; }
+}
+
 /* =========================================================
    CONTACT
    ========================================================= */
