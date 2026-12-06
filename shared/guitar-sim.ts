@@ -58,14 +58,20 @@ export const GUITAR_SONGS: readonly SongMeta[] = [
   },
 ] as const;
 
+export const SUSTAIN_MIN_DUR = 0.44;
+
 export type ChartNote = {
   id: number;
   lane: 0 | 1 | 2 | 3;
   time: number;     // seconds from song start
   duration: number; // note duration in seconds (for audio + sustain tail)
+  holdEndTime: number;
+  isSustain: boolean;
   midi: number;     // MIDI pitch for Web Audio synth-guitar
   hit: boolean;
   missed: boolean;
+  holdActive: boolean;
+  holdDone: boolean;
 };
 
 export type BackingBeat = {
@@ -78,7 +84,8 @@ export type BackingBeat = {
 
 export type GuitarEvent =
   | { type: 'beat'; bassMidi: number; kick: boolean; snare: boolean; hat: boolean }
-  | { type: 'hit'; lane: number; midi: number; duration: number; grade: 'PERFECT' | 'GREAT' | 'GOOD'; pts: number; streak: number; mult: number }
+  | { type: 'hit'; noteId: number; lane: number; midi: number; duration: number; isSustain: boolean; grade: 'PERFECT' | 'GREAT' | 'GOOD'; pts: number; streak: number; mult: number }
+  | { type: 'sustain_end'; noteId: number; lane: number; completed: boolean; bonus: number }
   | { type: 'miss'; lane: number; stray: boolean }
   | { type: 'song_clear'; finalScore: number; accuracy: number; maxStreak: number }
   | { type: 'fail'; finalScore: number };
@@ -127,14 +134,21 @@ function compileSong(
         else if (midi < prevMidi && lane > 0) lane = (lane - 1) as 0 | 1 | 2 | 3;
       }
       const time = LEAD_IN_SEC + beat * secPerBeat;
+      const duration = Math.max(0.14, durBeats * secPerBeat * 0.88);
+      const isSustain = duration > SUSTAIN_MIN_DUR;
+      const holdEndTime = isSustain ? time + duration * 0.86 : time;
       notes.push({
         id: id++,
         lane,
         time,
-        duration: Math.max(0.14, durBeats * secPerBeat * 0.88),
+        duration,
+        holdEndTime,
+        isSustain,
         midi,
         hit: false,
         missed: false,
+        holdActive: false,
+        holdDone: !isSustain,
       });
       // Optional power-chord double-note on strong downbeats for higher difficulty tracks
       if (chordEveryN > 0 && noteIdx > 0 && noteIdx % chordEveryN === 0 && durBeats >= 0.75) {
@@ -143,10 +157,14 @@ function compileSong(
           id: id++,
           lane: partner,
           time,
-          duration: Math.max(0.14, durBeats * secPerBeat * 0.88),
+          duration,
+          holdEndTime,
+          isSustain,
           midi: midi - 5,
           hit: false,
           missed: false,
+          holdActive: false,
+          holdDone: !isSustain,
         });
       }
       prevLane = lane;
@@ -332,6 +350,10 @@ export class SynthHeroSim {
 
       if (bestNote) {
         bestNote.hit = true;
+        if (bestNote.isSustain) {
+          bestNote.holdActive = true;
+          bestNote.holdDone = false;
+        }
         this.hits += 1;
         this.streak += 1;
         if (this.streak > this.maxStreak) this.maxStreak = this.streak;
@@ -354,9 +376,11 @@ export class SynthHeroSim {
         this.guitarMutedTimer = 0;
         events.push({
           type: 'hit',
+          noteId: bestNote.id,
           lane,
           midi: bestNote.midi,
           duration: bestNote.duration,
+          isSustain: bestNote.isSustain,
           grade,
           pts,
           streak: this.streak,
@@ -369,6 +393,32 @@ export class SynthHeroSim {
         this.rockMeter = Math.max(0, this.rockMeter - 3.8);
         this.guitarMutedTimer = 0.25;
         events.push({ type: 'miss', lane, stray: true });
+      }
+    }
+
+    // Process active sustain notes (must keep lane key held along the tail!)
+    const heldMask = inputMask & 15;
+    const curMult = this.getMultiplier();
+    for (const n of this.notes) {
+      if (!n.holdActive) continue;
+      const stillHeld = (heldMask & (1 << n.lane)) !== 0;
+      if (!stillHeld) {
+        // Player lifted finger early -> cut note & stop earning sustain bonus (tail turns grey)
+        n.holdActive = false;
+        n.holdDone = true;
+        events.push({ type: 'sustain_end', noteId: n.id, lane: n.lane, completed: false, bonus: 0 });
+      } else if (this.time >= n.holdEndTime) {
+        // Held the entire sustain tail cleanly!
+        n.holdActive = false;
+        n.holdDone = true;
+        const bonus = 80 * curMult;
+        this.score += bonus;
+        this.rockMeter = Math.min(100, this.rockMeter + 1.5);
+        events.push({ type: 'sustain_end', noteId: n.id, lane: n.lane, completed: true, bonus });
+      } else {
+        // Continuous Guitar Hero sustain ticking points & rock meter recharge
+        this.score += 180 * curMult * dt;
+        this.rockMeter = Math.min(100, this.rockMeter + 2.2 * dt);
       }
     }
 

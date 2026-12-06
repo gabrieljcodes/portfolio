@@ -23,6 +23,7 @@ export class GuitarSynthAudio {
   private master: GainNode | null = null;
   private driveCurve = makeDriveCurve(16);
   private noiseBuf: AudioBuffer | null = null;
+  private activeVoices = new Map<number, () => void>();
   public muted = false;
 
   private ensure(): AudioContext | null {
@@ -46,12 +47,12 @@ export class GuitarSynthAudio {
     return this.ctx;
   }
 
-  /** Screaming 80s synth-guitar lead note played on every hit */
-  playLead(midi: number, duration: number, starPower = false) {
+  /** Screaming 80s synth-guitar lead note played on every hit (stoppable early on sustain release) */
+  playLead(midi: number, duration: number, starPower = false, noteId?: number) {
     const ctx = this.ensure();
     if (!ctx || !this.master) return;
     const now = ctx.currentTime;
-    const dur = Math.min(0.95, Math.max(0.14, duration));
+    const dur = Math.min(2.2, Math.max(0.14, duration));
     const hz = midiToHz(midi);
 
     const osc1 = ctx.createOscillator();
@@ -73,7 +74,7 @@ export class GuitarSynthAudio {
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.001, now);
     env.gain.linearRampToValueAtTime(0.28, now + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.14, now + dur * 0.65);
+    env.gain.exponentialRampToValueAtTime(0.16, now + dur * 0.72);
     env.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.05);
 
     const mix2 = ctx.createGain();
@@ -90,6 +91,40 @@ export class GuitarSynthAudio {
     osc2.start(now);
     osc1.stop(now + dur + 0.06);
     osc2.stop(now + dur + 0.06);
+
+    if (noteId !== undefined) {
+      let stopped = false;
+      const stop = () => {
+        if (stopped || !this.ctx) return;
+        stopped = true;
+        this.activeVoices.delete(noteId);
+        const t = this.ctx.currentTime;
+        try {
+          env.gain.cancelScheduledValues(t);
+          env.gain.setValueAtTime(Math.max(0.001, env.gain.value), t);
+          env.gain.exponentialRampToValueAtTime(0.0008, t + 0.035);
+          osc1.stop(t + 0.045);
+          osc2.stop(t + 0.045);
+        } catch {
+          /* already stopped */
+        }
+      };
+      this.activeVoices.set(noteId, stop);
+      osc1.onended = () => {
+        stopped = true;
+        this.activeVoices.delete(noteId);
+      };
+    }
+  }
+
+  /** Smoothly cuts a sustained guitar note when the player releases the fret early */
+  stopLead(noteId: number) {
+    this.activeVoices.get(noteId)?.();
+  }
+
+  stopAll() {
+    for (const stop of [...this.activeVoices.values()]) stop();
+    this.activeVoices.clear();
   }
 
   /** Driving 80s backing beat (octave synth bass + kick + gated snare + hi-hat) */

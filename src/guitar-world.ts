@@ -17,6 +17,7 @@ const VISIBLE_BEHIND = 0.24;
 
 type NoteVisual = {
   group: THREE.Group;
+  head: THREE.Group;
   tail?: THREE.Mesh;
 };
 
@@ -67,13 +68,17 @@ export class SynthHeroWorld implements ArcadeGameWorld {
 
   private gemGeo = new THREE.CylinderGeometry(0.46, 0.52, 0.2, 20);
   private capGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.23, 16);
+  private tailUnitGeo = new THREE.BoxGeometry(0.22, 0.07, 1);
   private sparkGeo = new THREE.OctahedronGeometry(0.11, 0);
   private capMat = new THREE.MeshBasicMaterial({ color: '#f4f2ff' });
   private gemMats: THREE.MeshStandardMaterial[];
   private tailMats: THREE.MeshBasicMaterial[];
+  private tailActiveMats: THREE.MeshBasicMaterial[];
+  private tailDeadMat = new THREE.MeshBasicMaterial({ color: '#475569', transparent: true, opacity: 0.32 });
   private neckEdgeMats: THREE.MeshBasicMaterial[] = [];
 
   private beatPulse = 0;
+  private holdSparkTimer = 0;
   private receptorFlash = [0, 0, 0, 0];
   private lang: 'pt' | 'en' = 'pt';
   private starBlend = 0;
@@ -109,7 +114,15 @@ export class SynthHeroWorld implements ArcadeGameWorld {
         new THREE.MeshBasicMaterial({
           color: hex,
           transparent: true,
-          opacity: 0.55,
+          opacity: 0.52,
+        }),
+    );
+    this.tailActiveMats = LANE_COLORS.map(
+      (hex) =>
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.35),
+          transparent: true,
+          opacity: 0.92,
         }),
     );
 
@@ -233,6 +246,7 @@ export class SynthHeroWorld implements ArcadeGameWorld {
   }
 
   private clearVisuals() {
+    this.audio.stopAll();
     for (const nv of this.noteMeshes.values()) this.scene.remove(nv.group);
     for (const sp of this.sparks) {
       this.scene.remove(sp.mesh);
@@ -284,7 +298,7 @@ export class SynthHeroWorld implements ArcadeGameWorld {
         this.audio.playBeat(ev.bassMidi, ev.kick, ev.snare, ev.hat);
       } else if (ev.type === 'hit') {
         const star = ev.mult >= 8;
-        this.audio.playLead(ev.midi, ev.duration, star);
+        this.audio.playLead(ev.midi, ev.duration, star, ev.isSustain ? ev.noteId : undefined);
         this.receptorFlash[ev.lane] = 1;
         this.spawnSparks(ev.lane, ev.grade === 'PERFECT' ? 12 : 7);
         if (ev.streak === 50) {
@@ -292,10 +306,19 @@ export class SynthHeroWorld implements ArcadeGameWorld {
         } else if (ev.grade === 'PERFECT' || ev.streak % 10 === 0) {
           this.cb.onPopup(`${ev.grade}! +${ev.pts}${ev.mult > 1 ? ` ×${ev.mult}` : ''}`);
         }
+      } else if (ev.type === 'sustain_end') {
+        if (!ev.completed) {
+          this.audio.stopLead(ev.noteId);
+        } else {
+          this.receptorFlash[ev.lane] = 0.85;
+          this.spawnSparks(ev.lane, 10);
+          if (ev.bonus > 0) this.cb.onPopup(`♪ SUSTAIN +${ev.bonus}`);
+        }
       } else if (ev.type === 'miss') {
         this.audio.playMiss();
         if (!ev.stray) this.cb.onPopup('MISS');
       } else if (ev.type === 'song_clear') {
+        this.audio.stopAll();
         this.cb.onSfx('shield');
         this.cb.onPopup(
           this.lang === 'en'
@@ -304,6 +327,7 @@ export class SynthHeroWorld implements ArcadeGameWorld {
         );
         this.cb.onCrash(ev.finalScore);
       } else if (ev.type === 'fail') {
+        this.audio.stopAll();
         this.cb.onCrash(ev.finalScore);
       }
     }
@@ -328,55 +352,98 @@ export class SynthHeroWorld implements ArcadeGameWorld {
     const edgeCol = new THREE.Color('#64748b').lerp(new THREE.Color('#eab308'), this.starBlend);
     for (const em of this.neckEdgeMats) em.color.copy(edgeCol);
 
-    // Receptor press animation & hit flash rings
+    // Receptor press animation, active sustain glow & hit flash rings
+    const laneHolding = [false, false, false, false];
+    if (state === 'playing') {
+      for (const n of this.sim.notes) {
+        if (n.holdActive) laneHolding[n.lane] = true;
+      }
+    }
+
+    this.holdSparkTimer -= dt;
+    if (this.holdSparkTimer <= 0 && state === 'playing') {
+      this.holdSparkTimer = 0.085;
+      for (let i = 0; i < 4; i++) {
+        if (laneHolding[i]) this.spawnSparks(i, 2);
+      }
+    }
+
     for (let i = 0; i < 4; i++) {
       const pressed = state === 'playing' && (inputMask & (1 << i)) !== 0;
+      const holding = laneHolding[i];
       const rec = this.receptors[i];
-      this.receptorFlash[i] = Math.max(0, this.receptorFlash[i] - dt * 5.5);
+      this.receptorFlash[i] = holding ? 0.72 : Math.max(0, this.receptorFlash[i] - dt * 5.5);
       const fl = this.receptorFlash[i];
 
       rec.pad.position.y = pressed ? -0.02 : 0.02;
       rec.ring.position.y = pressed ? 0.02 : 0.05;
-      (rec.pad.material as THREE.MeshStandardMaterial).emissiveIntensity = pressed ? 0.52 : 0.12 + fl * 0.45;
-      (rec.ring.material as THREE.MeshStandardMaterial).emissiveIntensity = pressed ? 0.55 : 0.22 + fl * 0.45;
+      (rec.pad.material as THREE.MeshStandardMaterial).emissiveIntensity = holding ? 0.75 : pressed ? 0.52 : 0.12 + fl * 0.45;
+      (rec.ring.material as THREE.MeshStandardMaterial).emissiveIntensity = holding ? 0.8 : pressed ? 0.55 : 0.22 + fl * 0.45;
 
       const fMat = rec.flash.material as THREE.MeshBasicMaterial;
-      fMat.opacity = fl * 0.72;
-      rec.flash.scale.setScalar(1 + (1 - fl) * 0.45);
+      fMat.opacity = holding ? 0.55 + Math.sin(t * 24) * 0.18 : fl * 0.72;
+      rec.flash.scale.setScalar(holding ? 1.18 + Math.sin(t * 20) * 0.08 : 1 + (1 - fl) * 0.45);
     }
 
-    // Sync visible 3D note gems on the fretboard
+    // Sync visible 3D note gems + dynamically shrinking/glowing sustain tails on the fretboard
     const activeIds = new Set<number>();
     if (state === 'playing') {
       for (const n of this.sim.notes) {
-        if (n.hit || n.missed) continue;
-        const delta = n.time - this.sim.time;
-        if (delta > VISIBLE_AHEAD) break;
-        if (delta < -VISIBLE_BEHIND) continue;
+        if (n.missed) continue;
+        // Normal (non-sustain) notes vanish on hit; sustain notes stay visible until their tail ends!
+        if (n.hit && !n.isSustain) continue;
+
+        const deltaHead = n.time - this.sim.time;
+        const deltaEnd = n.holdEndTime - this.sim.time;
+        if (deltaHead > VISIBLE_AHEAD) break;
+        if (n.isSustain ? deltaEnd < -0.1 : deltaHead < -VISIBLE_BEHIND) continue;
 
         activeIds.add(n.id);
-        const z = STRIKE_Z - delta * NOTE_SPEED;
         let nv = this.noteMeshes.get(n.id);
         if (!nv) {
           const g = new THREE.Group();
+          const head = new THREE.Group();
           const puck = new THREE.Mesh(this.gemGeo, this.gemMats[n.lane]);
           const cap = new THREE.Mesh(this.capGeo, this.capMat);
           cap.position.y = 0.02;
-          g.add(puck, cap);
+          head.add(puck, cap);
+          g.add(head);
 
           let tail: THREE.Mesh | undefined;
-          if (n.duration > 0.44) {
-            const tailLen = Math.min(4.2, (n.duration - 0.18) * NOTE_SPEED * 0.75);
-            tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, tailLen), this.tailMats[n.lane]);
-            tail.position.set(0, -0.02, -tailLen * 0.5 - 0.35);
+          if (n.isSustain) {
+            tail = new THREE.Mesh(this.tailUnitGeo, this.tailMats[n.lane]);
             g.add(tail);
           }
 
           this.scene.add(g);
-          nv = { group: g, tail };
+          nv = { group: g, head, tail };
           this.noteMeshes.set(n.id, nv);
         }
-        nv.group.position.set(LANE_X[n.lane], 0.14, z);
+
+        const headZ = STRIKE_Z - deltaHead * NOTE_SPEED;
+        nv.group.position.set(LANE_X[n.lane], 0.14, 0);
+
+        // Hide gem head once hit; keep tail clamped cleanly to strike-line while holding!
+        nv.head.visible = !n.hit;
+        nv.head.position.z = headZ;
+
+        if (nv.tail) {
+          const tailStartZ = n.hit ? Math.min(STRIKE_Z, headZ) : headZ;
+          const tailEndZ = STRIKE_Z - deltaEnd * NOTE_SPEED;
+          const len = tailStartZ - tailEndZ;
+          if (len > 0.06) {
+            nv.tail.visible = true;
+            nv.tail.scale.set(n.holdActive ? 1.45 : 1.0, n.holdActive ? 1.35 : 1.0, len);
+            nv.tail.position.set(0, -0.02, (tailStartZ + tailEndZ) * 0.5);
+            nv.tail.material = n.holdActive
+              ? this.tailActiveMats[n.lane]
+              : n.hit && n.holdDone
+                ? this.tailDeadMat
+                : this.tailMats[n.lane];
+          } else {
+            nv.tail.visible = false;
+          }
+        }
       }
     }
     for (const [id, nv] of this.noteMeshes) {
