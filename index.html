@@ -167,6 +167,10 @@
               <div class="arcade-marquee">
                 <span class="pixel">OUTRUN 3D ENGINE</span>
                 <strong>NEON DRIFT <em>'84</em></strong>
+                <div class="arcade-champ" id="arcade-champ">
+                  <span class="pixel" id="arcade-champ-label">MELHOR PILOTO</span>
+                  <b class="mono" id="arcade-champ-val">👑 SEJA O #1</b>
+                </div>
                 <small class="mono">HI-SCORE: <span id="arcade-hi">000000</span></small>
               </div>
             </div>
@@ -180,6 +184,27 @@
               <div class="arcade-cta">
                 <button type="button" class="btn btn-neon" id="arcade-cta" data-play-game>▶ INSERT COIN — JOGAR AGORA</button>
               </div>
+            </div>
+          </div>
+          <div class="arcade-rank">
+            <div class="arcade-rank-head">
+              <span class="pixel" id="arcade-rank-title">👑 RANK GLOBAL // TOP PILOTOS</span>
+              <span class="mono arcade-rank-count" id="arcade-rank-count"></span>
+            </div>
+            <div class="rank-table-wrap" tabindex="0" role="region" aria-labelledby="arcade-rank-caption">
+              <table class="rank-table">
+                <caption id="arcade-rank-caption" class="visually-hidden">Ranking global de Neon Drift '84</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" id="rank-col-pos">#</th>
+                    <th scope="col" id="rank-col-pilot">PILOTO</th>
+                    <th scope="col" id="rank-col-score">PONTOS</th>
+                  </tr>
+                </thead>
+                <tbody id="arcade-rank-body">
+                  <tr><td colspan="3" class="rank-empty mono">CARREGANDO RANK GLOBAL...</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -240,6 +265,7 @@
           <div class="g-stat"><small class="pixel">SCORE</small><b id="g-score">000000</b></div>
           <div class="g-stat"><small class="pixel">COMBO</small><b id="g-combo" class="g-combo">×1</b></div>
           <div class="g-stat"><small class="pixel">BEST</small><b id="g-best">0</b></div>
+          <div class="g-stat g-stat-champ"><small class="pixel">👑 #1</small><b id="g-top1">—</b></div>
         </div>
         <div class="g-hud-right">
           <span class="g-shield pixel" id="g-shield" hidden>🛡 ESCUDO</span>
@@ -259,8 +285,32 @@
       <div class="g-overlay" id="g-title">
         <p class="pixel g-sub">◄ THREE.JS VAPORWAVE RACER ►</p>
         <h2 class="g-logo"><span class="chrome" data-text="NEON DRIFT">NEON DRIFT</span><em>'84</em></h2>
+        <div class="g-title-champ mono" id="g-title-champ">👑 #1 GLOBAL: —</div>
         <p class="mono g-hint" id="g-hint">← → / A D dirigir · ESPAÇO nitro · passe rente para NEAR MISS</p>
-        <button type="button" class="btn btn-neon" id="g-start">▶ PRESS START</button>
+        <form class="g-nick-form" id="g-nick-form">
+          <label for="g-nick" class="pixel" id="g-nick-label">SEU NICK DE PILOTO</label>
+          <span id="g-nick-hint" class="g-nick-hint mono">2 a 14 caracteres: letras, números, espaço, _ - .</span>
+          <input
+            type="text"
+            id="g-nick"
+            name="nick"
+            required
+            minlength="2"
+            maxlength="14"
+            pattern="[A-Za-z0-9_.\- ]{2,14}"
+            autocomplete="nickname"
+            spellcheck="false"
+            aria-describedby="g-nick-hint"
+            aria-invalid="false"
+            data-error="g-nick-error"
+            placeholder="EX: GABRIEL84"
+          />
+          <div id="g-nick-error" class="error-msg">
+            <span role="img" aria-label="Erro">⚠</span>
+            <span id="g-nick-error-text">Digite um nick válido (2–14 caracteres: A-Z, 0-9, _ - .).</span>
+          </div>
+          <button type="submit" class="btn btn-neon" id="g-start">▶ PRESS START</button>
+        </form>
       </div>
 
       <div class="g-overlay" id="g-over" hidden>
@@ -268,8 +318,15 @@
         <h2 class="g-logo"><span class="chrome" data-text="GAME OVER">GAME OVER</span></h2>
         <p class="g-final-score mono">SCORE: <strong id="g-over-score">0</strong></p>
         <p class="pixel g-final-best" id="g-over-best">RECORDE: 0</p>
+        <p class="pixel g-over-rank" id="g-over-rank-status" aria-live="polite"></p>
+        <div class="g-over-board" id="g-over-board" hidden>
+          <table class="rank-table rank-table-compact">
+            <tbody id="g-over-board-body"></tbody>
+          </table>
+        </div>
         <div class="g-over-btns">
           <button type="button" class="btn btn-neon" id="g-retry">↻ JOGAR DE NOVO</button>
+          <button type="button" class="btn btn-ghost" id="g-change-nick">✎ NICK</button>
           <button type="button" class="btn btn-ghost" id="g-exit-over">⏏ VOLTAR AO SITE</button>
         </div>
       </div>

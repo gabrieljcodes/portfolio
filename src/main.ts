@@ -10,6 +10,13 @@ import '@fontsource/dela-gothic-one/latin-400.css';
 import { RetroScene } from './scene';
 import { Synthwave, TRACKS } from './audio';
 import { NeonDriftGame } from './game';
+import {
+  escapeHtml,
+  fetchLeaderboard,
+  getStoredNick,
+  submitLeaderboardScore,
+  type LeaderboardSnapshot,
+} from './leaderboard';
 import { profile, stack, projects, categories, contactIcons, type Icon, type Project } from './data';
 import { i18n, type Lang } from './i18n';
 
@@ -658,26 +665,144 @@ input.addEventListener('keydown', async (e) => {
 });
 $('#terminal').addEventListener('click', () => input.focus({ preventScroll: true }));
 
-/* ================= ARCADE 3D GAME ================= */
+/* ================= ARCADE 3D GAME + GLOBAL LEADERBOARD ================= */
 const arcadeHi = $('#arcade-hi');
+const arcadeChampVal = $('#arcade-champ-val');
+const arcadeRankCount = $('#arcade-rank-count');
+const arcadeRankBody = $('#arcade-rank-body');
+const gTop1 = $('#g-top1');
+const gTitleChamp = $('#g-title-champ');
+const gOverRankStatus = $('#g-over-rank-status');
+const gOverBoard = $('#g-over-board');
+const gOverBoardBody = $('#g-over-board-body');
+
+let lbStatus: 'loading' | 'ready' | 'offline' = 'loading';
+let lbData: LeaderboardSnapshot | null = null;
+
+function formatRankRows(entries: LeaderboardSnapshot['top'], maxRows: number): string {
+  const me = getStoredNick().toLowerCase();
+  return entries
+    .slice(0, maxRows)
+    .map((entry) => {
+      const medal = entry.rank === 1 ? '👑 #1' : `#${entry.rank}`;
+      const cls = [
+        entry.rank <= 3 ? `rank-p${entry.rank}` : '',
+        me && entry.nick.toLowerCase() === me ? 'is-me' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return `<tr class="${cls}">
+        <th scope="row" class="rank-pos pixel">${medal}</th>
+        <td class="rank-nick mono">${escapeHtml(entry.nick)}</td>
+        <td class="rank-score mono">${String(entry.score).padStart(6, '0')}</td>
+      </tr>`;
+    })
+    .join('');
+}
+
+function renderLeaderboard() {
+  const a = T().arcade;
+  if (lbStatus === 'loading') {
+    arcadeChampVal.textContent = '...';
+    arcadeRankCount.textContent = '';
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankLoading}</td></tr>`;
+    gTop1.textContent = '...';
+    gTitleChamp.textContent = `👑 #1 GLOBAL: ...`;
+    gOverBoard.hidden = true;
+    return;
+  }
+
+  if (lbStatus === 'offline' || !lbData) {
+    arcadeChampVal.textContent = `👑 ${a.champEmpty}`;
+    arcadeRankCount.textContent = '';
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankOffline}</td></tr>`;
+    gTop1.textContent = '—';
+    gTitleChamp.textContent = `👑 #1 GLOBAL: ${a.champEmpty}`;
+    gOverBoard.hidden = true;
+    return;
+  }
+
+  const champ = lbData.champion;
+  if (champ) {
+    const scoreStr = String(champ.score).padStart(6, '0');
+    arcadeChampVal.textContent = `👑 ${champ.nick} · ${scoreStr}`;
+    gTop1.textContent = `${champ.nick} · ${champ.score}`;
+    gTitleChamp.textContent = `👑 #1 GLOBAL: ${champ.nick} — ${scoreStr}`;
+  } else {
+    arcadeChampVal.textContent = `👑 ${a.champEmpty}`;
+    gTop1.textContent = '—';
+    gTitleChamp.textContent = `👑 #1 GLOBAL: ${a.champEmpty}`;
+  }
+
+  arcadeRankCount.textContent = lbData.totalPlayers > 0 ? a.playersCount(lbData.totalPlayers) : '';
+
+  if (lbData.top.length === 0) {
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankEmpty}</td></tr>`;
+    gOverBoard.hidden = true;
+  } else {
+    arcadeRankBody.innerHTML = formatRankRows(lbData.top, 10);
+    gOverBoardBody.innerHTML = formatRankRows(lbData.top, 5);
+    gOverBoard.hidden = false;
+  }
+}
+
+async function refreshLeaderboard() {
+  const data = await fetchLeaderboard();
+  if (data) {
+    lbData = data;
+    lbStatus = 'ready';
+  } else if (lbStatus === 'loading') {
+    lbStatus = 'offline';
+  }
+  renderLeaderboard();
+}
+
 const game = new NeonDriftGame($('#arcade-stage'), {
   onSfx: (k) => synth.gameSfx(k),
   onScoreChange: (hi) => { arcadeHi.textContent = String(hi).padStart(6, '0'); },
+  onRunEnd: async (score, nick) => {
+    const a = T().arcade;
+    if (!nick || score < 1) {
+      gOverRankStatus.textContent = '';
+      return;
+    }
+    gOverRankStatus.textContent = a.savingRank;
+    gOverRankStatus.classList.remove('is-champ');
+    const res = await submitLeaderboardScore(nick, score);
+    if (!res) {
+      gOverRankStatus.textContent = a.rankError;
+      return;
+    }
+    lbData = { top: res.top, champion: res.champion, totalPlayers: res.totalPlayers };
+    lbStatus = 'ready';
+    renderLeaderboard();
+    if (res.entry.rank === 1 && res.improved) {
+      gOverRankStatus.textContent = a.rankNewChamp(res.entry.nick);
+      gOverRankStatus.classList.add('is-champ');
+      toast(a.rankNewChamp(res.entry.nick));
+    } else {
+      gOverRankStatus.textContent = a.rankSaved(res.entry.rank, res.improved);
+    }
+  },
   onClose: () => {
     document.body.classList.remove('in-game');
     scene?.setPaused(false);
+    void refreshLeaderboard();
   },
 });
 arcadeHi.textContent = String(game.getHighScore()).padStart(6, '0');
+void refreshLeaderboard();
 
 function openGame() {
   synth.sfx('click');
   setDeckOpen(false);
   scene?.setPaused(true);
   document.body.classList.add('in-game');
+  gOverRankStatus.textContent = '';
   game.setVapor(vapor);
   game.setLang(lang);
   game.open();
+  void refreshLeaderboard();
 }
 $$('[data-play-game]').forEach((b) => b.addEventListener('click', openGame));
 
@@ -721,11 +846,22 @@ function applyLang(next: Lang, notify = false, initial = false) {
   $('#arcade-lead').innerHTML = c.arcade.lead;
   $('#arcade-keys').innerHTML = `<li>${c.arcade.key1}</li><li>${c.arcade.key2}</li><li>${c.arcade.key3}</li>`;
   $('#arcade-cta').textContent = c.arcade.cta;
+  $('#arcade-champ-label').textContent = c.arcade.champLabel;
+  $('#arcade-rank-title').textContent = `👑 ${c.arcade.rankTitle}`;
+  $('#arcade-rank-caption').textContent = c.arcade.rankCaption;
+  $('#rank-col-pos').textContent = c.arcade.colPos;
+  $('#rank-col-pilot').textContent = c.arcade.colPilot;
+  $('#rank-col-score').textContent = c.arcade.colScore;
+  $('#g-nick-label').textContent = c.arcade.nickLabel;
+  $('#g-nick-hint').textContent = c.arcade.nickHint;
+  $<HTMLInputElement>('#g-nick').placeholder = c.arcade.nickPlaceholder;
+  $('#g-nick-error-text').textContent = c.arcade.nickError;
   $('#g-hint').textContent = c.arcade.hint;
   $('#g-exit').textContent = c.arcade.exit;
   $('#g-shield').textContent = c.arcade.shield;
   $('#g-retry').textContent = c.arcade.retry;
   $('#g-exit-over').textContent = c.arcade.back;
+  renderLeaderboard();
 
   // Footer
   $('#footer-copy').innerHTML = c.footer;

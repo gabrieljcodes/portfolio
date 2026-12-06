@@ -1,7 +1,23 @@
 {
   "name": "portfolio",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-01-01",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LEADERBOARD",
+        "class_name": "LeaderboardDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["LeaderboardDO"]
+    }
+  ]
 }

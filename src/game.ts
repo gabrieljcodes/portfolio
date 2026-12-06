@@ -4,11 +4,13 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createLaserBarrier, createPlayerCar, createRivalCar, type PlayerCarRig } from './car';
+import { getStoredNick, isValidNick, sanitizeNick, setStoredNick } from './leaderboard';
 
 export type GameSfx = 'collect' | 'nearmiss' | 'nitro' | 'crash' | 'shield' | 'start';
 export type GameCallbacks = {
   onSfx?: (kind: GameSfx) => void;
   onScoreChange?: (highScore: number) => void;
+  onRunEnd?: (score: number, nick: string) => void;
   onClose?: () => void;
 };
 
@@ -163,6 +165,9 @@ export class NeonDriftGame {
   private overlayOver!: HTMLElement;
   private overScore!: HTMLElement;
   private overBest!: HTMLElement;
+  private nickForm!: HTMLFormElement;
+  private nickInput!: HTMLInputElement;
+  private playerNick = getStoredNick();
   private popupT = 0;
 
   private cb: GameCallbacks;
@@ -181,12 +186,16 @@ export class NeonDriftGame {
     this.overlayOver = root.querySelector('#g-over')!;
     this.overScore = root.querySelector('#g-over-score')!;
     this.overBest = root.querySelector('#g-over-best')!;
+    this.nickForm = root.querySelector<HTMLFormElement>('#g-nick-form')!;
+    this.nickInput = root.querySelector<HTMLInputElement>('#g-nick')!;
 
+    if (this.playerNick) this.nickInput.value = this.playerNick;
     this.hudBest.textContent = String(this.highScore);
     this.bindControls();
   }
 
   getHighScore() { return this.highScore; }
+  getPlayerNick() { return this.playerNick; }
   setLang(lang: 'pt' | 'en') { this.lang = lang; }
 
   setVapor(on: boolean) {
@@ -397,7 +406,7 @@ export class NeonDriftGame {
     this.cb.onClose?.();
   }
 
-  private showTitle() {
+  private showTitle(focusNick = false) {
     this.state = 'title';
     this.clearEntities();
     this.carX = 0;
@@ -407,6 +416,17 @@ export class NeonDriftGame {
     this.overlayTitle.hidden = false;
     this.overlayOver.hidden = true;
     this.hudBest.textContent = String(this.highScore);
+    const saved = getStoredNick();
+    if (saved && !this.nickInput.value) {
+      this.playerNick = saved;
+      this.nickInput.value = saved;
+    }
+    if (focusNick) {
+      requestAnimationFrame(() => {
+        this.nickInput.focus();
+        this.nickInput.select();
+      });
+    }
   }
 
   startRun() {
@@ -529,6 +549,7 @@ export class NeonDriftGame {
       ? (isNew ? `★ NEW HIGH SCORE: ${this.highScore}` : `HIGH SCORE: ${this.highScore}`)
       : (isNew ? `★ NOVO RECORDE: ${this.highScore}` : `RECORDE: ${this.highScore}`);
     this.overlayOver.hidden = false;
+    this.cb.onRunEnd?.(finalScore, this.playerNick);
   }
 
   private onResize = () => {
@@ -539,19 +560,97 @@ export class NeonDriftGame {
     this.composer.setSize(innerWidth, innerHeight);
   };
 
+  private syncNickAria() {
+    const el = this.nickInput;
+    const errorId = el.dataset.error || '';
+    const invalid = el.matches(':user-invalid') || el.classList.contains('user-invalid-fallback');
+    el.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+    if (errorId) {
+      const ids = (el.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((id) => id && id !== errorId);
+      if (invalid) ids.push(errorId);
+      if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+      else el.removeAttribute('aria-describedby');
+    }
+  }
+
   private bindControls() {
+    const validateNickValue = () => {
+      const cleaned = sanitizeNick(this.nickInput.value);
+      if (cleaned.length > 0 && !isValidNick(cleaned)) {
+        this.nickInput.setCustomValidity('invalid');
+      } else {
+        this.nickInput.setCustomValidity('');
+      }
+    };
+
+    this.nickInput.addEventListener('blur', () => {
+      this.nickInput.value = sanitizeNick(this.nickInput.value);
+      validateNickValue();
+      if (!CSS.supports('selector(:user-invalid)')) {
+        this.nickInput.classList.toggle('user-invalid-fallback', !this.nickInput.validity.valid);
+      }
+      this.syncNickAria();
+    });
+    this.nickInput.addEventListener('input', () => {
+      validateNickValue();
+      if (!CSS.supports('selector(:user-invalid)') && this.nickInput.classList.contains('user-invalid-fallback')) {
+        this.nickInput.classList.toggle('user-invalid-fallback', !this.nickInput.validity.valid);
+      }
+      this.syncNickAria();
+    });
+    this.nickInput.addEventListener('invalid', () => {
+      if (!CSS.supports('selector(:user-invalid)')) {
+        this.nickInput.classList.add('user-invalid-fallback');
+      }
+      this.syncNickAria();
+    });
+
+    this.nickForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.nickInput.value = sanitizeNick(this.nickInput.value);
+      validateNickValue();
+      if (!this.nickInput.checkValidity()) {
+        this.nickInput.focus();
+        this.syncNickAria();
+        return;
+      }
+      const saved = setStoredNick(this.nickInput.value);
+      if (!saved) {
+        this.nickInput.focus();
+        return;
+      }
+      this.playerNick = saved;
+      this.nickInput.blur();
+      this.syncNickAria();
+      this.startRun();
+    });
+
     addEventListener('keydown', (e) => {
       if (!this.active) return;
-      if (e.key === 'Escape') { e.preventDefault(); this.close(); return; }
+      const target = e.target as HTMLElement | null;
+      const isTyping = !!(
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      );
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (isTyping) target.blur();
+        else this.close();
+        return;
+      }
+      if (isTyping) return;
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
       this.keys.add(e.key.toLowerCase());
-      if ((e.key === 'Enter' || e.key === ' ') && this.state !== 'playing') this.startRun();
+      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'title') this.nickForm.requestSubmit();
+      else if ((e.key === 'Enter' || e.key === ' ') && this.state === 'over') this.startRun();
       if (e.key.toLowerCase() === 'r' && this.state === 'over') this.startRun();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
 
-    this.root.querySelector('#g-start')?.addEventListener('click', () => this.startRun());
     this.root.querySelector('#g-retry')?.addEventListener('click', () => this.startRun());
+    this.root.querySelector('#g-change-nick')?.addEventListener('click', () => this.showTitle(true));
     this.root.querySelector('#g-exit')?.addEventListener('click', () => this.close());
     this.root.querySelector('#g-exit-over')?.addEventListener('click', () => this.close());
 
