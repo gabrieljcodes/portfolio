@@ -1,0 +1,100 @@
+\documentclass[10pt]{article}
+\usepackage{style}
+
+\hypersetup{
+  pdftitle={Gabriel Jesus — Resume (Software Developer)},
+  pdfauthor={Gabriel Jesus},
+  pdfsubject={Software Developer Resume — Full-Stack, Systems and Cloud},
+}
+
+\begin{document}
+
+\cvheader
+  {GABRIEL JESUS}
+  {SOFTWARE DEVELOPER  ·  BACK-END, SYSTEMS \& CLOUD}
+  {Rio de Janeiro, RJ — Brazil \quad|\quad \href{mailto:gabrieljesus.pn@proton.me}{\color{HeaderText}gabrieljesus.pn@proton.me} \quad|\quad \href{https://github.com/gabrieljcodes}{\color{HeaderCyan}github.com/gabrieljcodes}}
+  {RESUME · EN}
+
+\noindent
+\begin{minipage}[t]{0.635\textwidth}
+  \cvsecfirst{01}{Professional Summary}
+  {\RaggedRight\fontsize{8.8}{12.6}\selectfont
+  Software developer focused on building \textbf{end-to-end systems} — from concurrent back-end services in \textbf{Go, Rust, and C++} to modern web interfaces in \textbf{TypeScript, React, and Svelte}. Hands-on experience with real-time WebSocket architectures, native GPU-accelerated desktop apps, and reliable deployments across \textbf{Docker, Linux, and Cloud (GCP \& AWS)}. Focused on clean code, real performance, and dependable delivery.\par}
+
+  \cvsec{02}{Featured Projects}
+
+  \cvproject{Susu-chan}{SERVICE · 2026}{https://github.com/gabrieljcodes/Susu-chan}{github.com/gabrieljcodes/Susu-chan}{Go · TypeScript · React 19 · PostgreSQL (pgvector) · Redis · Docker · WASM}
+  \begin{cvlist}
+    \item {\fontsize{8.5}{11.8}\selectfont Architected a concurrent \textbf{Go} back-end for multi-platform messaging and automation across Discord and WhatsApp, paired with a React 19 + Vite admin dashboard.}
+    \item {\fontsize{8.5}{11.8}\selectfont Built low-latency semantic retrieval using \textbf{PostgreSQL (pgvector)} with \textbf{Redis} caching and a GPU-accelerated STT/TTS audio pipeline (CUDA).}
+    \item {\fontsize{8.5}{11.8}\selectfont Engineered an isolated script execution sandbox powered by \textbf{Wazero + QuickJS (WebAssembly)}.}
+  \end{cvlist}
+  \vspace{0.24cm}
+
+  \cvproject{DLSS Studio}{C++ DESKTOP · 2026}{https://github.com/gabrieljcodes/DLSS-Studio}{github.com/gabrieljcodes/DLSS-Studio}{C++ · DirectX 12 · NVIDIA NGX · NVDEC / NVENC · DXGI · NVML}
+  \begin{cvlist}
+    \item {\fontsize{8.5}{11.8}\selectfont Built a native \textbf{C++} desktop application and CLI for offline image and video detail reconstruction and upscaling directly on RTX hardware — zero Python or external runtimes.}
+    \item {\fontsize{8.5}{11.8}\selectfont Designed a multi-threaded hardware decode/encode pipeline (\textbf{NVDEC/NVENC}) with an asynchronous ring buffer, sustaining throughput with full audio/metadata passthrough.}
+    \item {\fontsize{8.5}{11.8}\selectfont Implemented split-screen comparison, difference heatmaps, smooth zoom up to 1600\%, and live GPU/VRAM telemetry via \textbf{DXGI} and \textbf{NVML}.}
+  \end{cvlist}
+  \vspace{0.24cm}
+
+  \cvproject{Hegemonia}{WEB / MULTIPLAYER · 2025}{https://github.com/Phoenix7290/hegemonia}{github.com/Phoenix7290/hegemonia}{TypeScript · Svelte 5 · Colyseus · WebSockets · TopoJSON · Vitest · Docker}
+  \begin{cvlist}
+    \item {\fontsize{8.5}{11.8}\selectfont Developed an authoritative real-time client-server architecture for a browser-based geopolitical strategy game over \textbf{Colyseus} and \textbf{WebSockets}.}
+    \item {\fontsize{8.5}{11.8}\selectfont Rendered real geographic vector maps (\textbf{Natural Earth / TopoJSON}) with a reactive \textbf{Svelte 5} UI inside a pnpm monorepo with Vitest test coverage and Docker deployment.}
+  \end{cvlist}
+  \vspace{0.24cm}
+
+  \cvproject{Disbox}{GO ECOSYSTEM · 2026}{https://github.com/gabrieljcodes/disbox}{github.com/gabrieljcodes/disbox}{Go · TypeScript · Discord API · Vite · Docker}
+  \begin{cvlist}
+    \item {\fontsize{8.5}{11.8}\selectfont Built a \textbf{Go} service integrated with the TorBox API to manage cloud queues and downloads in real time through Discord slash commands.}
+    \item {\fontsize{8.5}{11.8}\selectfont Expanded into a modular ecosystem featuring a standalone \textbf{Go CLI}, browser extension, and containerized web dashboard.}
+  \end{cvlist}
+  \vspace{0.24cm}
+
+  \cvproject{Clapper}{GO SERVICE · 2026}{https://github.com/gabrieljcodes/clapper}{github.com/gabrieljcodes/clapper}{Go · Discord API · TMDB API · SQL Migrations}
+  \begin{cvlist}
+    \item {\fontsize{8.5}{11.8}\selectfont Created a \textbf{Go} service for collaborative movie lists, random picks, ratings, and server analytics backed by the \textbf{TMDB API} and versioned SQL migrations.}
+  \end{cvlist}
+\end{minipage}%
+\hspace{0.036\textwidth}%
+\begin{minipage}[t]{0.328\textwidth}
+  \cvsecfirst{03}{Languages}
+  \cvlang{Go}{3}
+  \cvlang{Rust}{3}
+  \cvlang{JavaScript}{2}
+  \cvlang{TypeScript}{2}
+  \cvlang{C++}{2}
+  \cvlang{C}{2}
+  \vspace{0.04cm}
+  {\fontmono\fontsize{6.6}{8}\selectfont\color{Muted}%
+  \cvlegenddots{3}\hspace{0.3em}daily use \quad \cvlegenddots{2}\hspace{0.3em}frequent\par}
+
+  \cvsec{04}{Tech Stack \& Cloud}
+  \cvskillgroup{Front-end \& 3D}{React, Svelte, Vite, Tailwind CSS, Three.js, WebGL}
+  \cvskillgroup{Back-end \& Data}{Node.js, Express, PostgreSQL, pgvector, Redis, SQLite / FTS5, WebSockets}
+  \cvskillgroup{Cloud \& Services}{Google Cloud (GCP), AWS, Cloudflare, Firebase, Supabase, Kubernetes}
+  \cvskillgroup{Infra \& DevOps}{Docker, Linux, NixOS, TrueNAS, GitHub Actions, Git, pnpm}
+  \cvskillgroup{Desktop \& Media}{egui (Rust), PyQt6, Android, Gradle, Ktor, FFmpeg}
+
+  \cvsec{05}{Engineering Focus}
+  \begin{cvlist}
+    \item {\fontsize{8.2}{11.2}\selectfont \textbf{Systems \& Performance:} concurrent Go services, native Rust/C++ desktop tools, and async pipelines.}
+    \item {\fontsize{8.2}{11.2}\selectfont \textbf{End-to-End Ownership:} database design, APIs, modern UI, containerization, and CI/CD.}
+    \item {\fontsize{8.2}{11.2}\selectfont \textbf{Declarative Infra:} automation, Docker stacks, and reproducible Linux/NixOS environments.}
+    \item {\fontsize{8.2}{11.2}\selectfont \textbf{Open Source:} active public repositories and clean documentation on GitHub.}
+  \end{cvlist}
+
+  \cvsec{06}{Spoken Languages}
+  {\fontsemi\fontsize{8.5}{11}\selectfont Portuguese}\hfill{\fontmono\fontsize{7.6}{10}\selectfont\color{Muted}Native}\par
+  \vspace{0.08cm}
+  {\fontsemi\fontsize{8.5}{11}\selectfont English}\hfill{\fontmono\fontsize{7.6}{10}\selectfont\color{Muted}Professional / Tech}\par
+
+  % ---- Optional: uncomment & fill in your degree whenever ready ----
+  % \cvsec{07}{Education}
+  % {\fontsemi\fontsize{8.6}{11}\selectfont B.Sc. in Computer Science}\par
+  % {\fontsize{8.1}{10.5}\selectfont\color{Muted}Your University · 2023 -- Present}\par
+\end{minipage}
+
+\end{document}

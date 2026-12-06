@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GABRIEL JESUS ／ ガブリエル — Software Developer</title>
+    <meta name="description" content="Portfólio de Gabriel Jesus — desenvolvedor full-stack e de sistemas: back-end em Go/Rust/C++, aplicações web &amp; desktop e infraestrutura em nuvem." />
+    <meta name="theme-color" content="#0b0118" />
+    <meta property="og:title" content="GABRIEL JESUS — Software Developer" />
+    <meta property="og:description" content="Desenvolvedor full-stack &amp; sistemas — Go · Rust · TypeScript · C/C++ · Cloud." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap&text=%E3%82%AC%E3%83%96%E3%83%AA%E3%82%A8%E3%83%AB%E3%83%BB%E3%82%B8%E3%82%A7%E3%82%BA%E3%82%B9%E8%87%AA%E5%B7%B1%E7%B4%B9%E4%BB%8B%E6%8A%80%E8%A1%93%E3%82%B9%E3%82%BF%E3%83%83%E3%82%AF%E3%83%97%E3%83%AD%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88%E3%81%8A%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B%E4%B8%8B%E3%81%B8%E3%83%AA%E3%83%A9%E3%83%83%E3%82%AF%E3%82%B9%E8%A8%80%E8%AA%9E%E3%83%95%E3%83%AD%E3%83%B3%E3%83%88%E3%83%90%E3%83%83%E3%82%AF%E3%82%A8%E3%83%B3%E3%83%89%E3%82%AF%E3%83%A9%E3%82%A6%E3%83%89%E3%82%A4%E3%83%B3%E3%83%95%E3%83%A9%E3%83%87%E3%82%B9%E3%82%AF%E3%83%88%E3%83%83%E3%83%97%E3%83%BC%E3%81%A1%E3%82%83%E3%82%93%E3%83%87%E3%82%A3%E3%83%97%E3%83%98%E3%82%B2%E3%83%A2%E3%83%8B%E3%82%A2%E3%83%9C%E3%83%91%E3%82%B1%EF%BC%A1%EF%BC%A5%EF%BC%B3%EF%BC%B4%EF%BC%A8%EF%BC%A9%EF%BC%A3" />
+    <style>body{margin:0;background:#0b0118;color:#f3e9ff}.arcade-stage:not(.open){position:fixed;inset:0;opacity:0;visibility:hidden;pointer-events:none}</style>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body class="booted">
+    <div id="progress" class="scroll-progress" aria-hidden="true"></div>
+    <canvas id="bg" aria-hidden="true"></canvas>
+    <div class="sky-fade" aria-hidden="true"></div>
+    <div class="crt" aria-hidden="true"></div>
+
+    <!-- ================= NAV ================= -->
+    <header class="nav" id="nav">
+      <a href="#home" class="nav-logo" aria-label="Início">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe66d"/><stop offset="1" stop-color="#ff2bd6"/></linearGradient></defs><circle cx="20" cy="20" r="17" fill="url(#lg)"/><g fill="#0b0118"><rect x="0" y="22" width="40" height="2"/><rect x="0" y="27" width="40" height="3"/><rect x="0" y="33" width="40" height="4"/></g></svg>
+        <span>GJ<em>.dev</em></span>
+      </a>
+      <nav aria-label="Seções">
+        <a href="#sobre" data-nav="sobre"><b>01</b><span>sobre</span></a>
+        <a href="#stack" data-nav="stack"><b>02</b><span>stack</span></a>
+        <a href="#projetos" data-nav="projetos"><b>03</b><span>projetos</span></a>
+        <a href="#arcade" data-nav="arcade"><b>04</b><span>arcade</span></a>
+        <a href="#contato" data-nav="contato"><b>05</b><span>contato</span></a>
+      </nav>
+      <div class="nav-tools">
+        <div class="tool-group">
+          <button class="tool" id="btn-sound" aria-pressed="false" title="Ligar/desligar música">
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="tool-label">SOM OFF</span>
+          </button>
+          <button class="tool tool-deck" id="btn-deck" aria-expanded="false" aria-controls="music-deck" title="Abrir menu de músicas (Walkman)">♫</button>
+        </div>
+        <button class="tool tool-lang" id="btn-lang" title="Switch to English" aria-label="Alternar idioma"><b>PT</b><span>/EN</span></button>
+        <button class="tool" id="btn-theme" aria-pressed="false" title="Alternar entre Outrun e Vaporwave">VAPOR</button>
+        <button class="tool" id="btn-crt" aria-pressed="true" title="Alternar efeito CRT">CRT</button>
+      </div>
+    </header>
+
+    <!-- ================= WALKMAN MUSIC DECK ================= -->
+    <aside class="deck win" id="music-deck" aria-label="Player de música Synthwave" hidden>
+      <div class="win-bar">
+        <span class="win-title" id="deck-title">GJ-WALKMAN // WM-84</span>
+        <span class="win-btns"><button type="button" id="deck-close" aria-label="Fechar player">×</button></span>
+      </div>
+      <div class="deck-body">
+        <div class="deck-lcd">
+          <div class="deck-top">
+            <div class="deck-reels" aria-hidden="true">
+              <span class="deck-reel"><i></i></span>
+              <span class="deck-reel"><i></i></span>
+            </div>
+            <div class="deck-meta">
+              <span class="deck-status pixel" id="deck-status">PAUSADO — SELECIONE UMA FAIXA</span>
+              <strong class="deck-now" id="deck-now">MIDNIGHT HIGHWAY</strong>
+              <span class="deck-sub mono"><em id="deck-genre">OUTRUN</em> · <span id="deck-bpm">96 BPM</span> · <span id="deck-time">00:00</span></span>
+            </div>
+          </div>
+          <div class="deck-viz" id="deck-viz" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+
+        <div class="deck-controls">
+          <div class="deck-transport">
+            <button type="button" class="deck-btn" id="deck-prev" aria-label="Faixa anterior" title="Anterior">⏮</button>
+            <button type="button" class="deck-btn deck-play" id="deck-play" aria-label="Play / Pause">▶ PLAY</button>
+            <button type="button" class="deck-btn" id="deck-next" aria-label="Próxima faixa" title="Próxima">⏭</button>
+          </div>
+          <div class="deck-vol">
+            <label for="deck-vol" class="pixel" id="deck-vol-label">VOL</label>
+            <input type="range" id="deck-vol" min="0" max="100" value="75" aria-valuetext="75%" />
+            <span class="mono" id="deck-vol-val">75%</span>
+          </div>
+        </div>
+
+        <p class="deck-list-head pixel" id="deck-list-head">SELEÇÃO DE FITAS · WEB AUDIO SYNTH</p>
+        <ol class="deck-list" id="deck-list"></ol>
+      </div>
+    </aside>
+
+    <main>
+      <!-- ================= HERO ================= -->
+      <section id="home" class="hero">
+        <div class="hero-jp" aria-hidden="true">ガブリエル・ジェズス</div>
+        <div class="hero-inner">
+          <p class="hero-pre pixel">◄ PLAYER 1 READY ►</p>
+          <h1 class="hero-title">
+            <span class="chrome" data-text="GABRIEL">GABRIEL</span>
+            <span class="chrome" data-text="JESUS">JESUS</span>
+            <span class="neon-script">Developer</span>
+          </h1>
+          <p class="hero-role mono"><span class="prompt">&gt;</span> <span id="role"></span><span class="caret">█</span></p>
+          <p class="hero-sub" id="hero-sub">Desenvolvo <strong>sistemas back-end</strong>, <strong>aplicações web &amp; desktop</strong>, <strong>serviços em tempo real</strong> e <strong>infraestrutura em nuvem</strong> — com foco em Go, Rust, TypeScript e C/C++.</p>
+          <div class="hero-cta">
+            <a href="#projetos" class="btn btn-neon" id="cta-projects">▶ VER PROJETOS</a>
+            <button type="button" class="btn btn-arcade" data-play-game>🕹️ NEON DRIFT '84</button>
+            <a href="#contato" class="btn btn-ghost" id="cta-contact">✉ FALAR COMIGO</a>
+          </div>
+        </div>
+        <a href="#sobre" class="scroll-hint" aria-label="Rolar para baixo"><span>SCROLL</span><span class="jp">下へ</span><i></i></a>
+        <div class="hud hud-tl mono" aria-hidden="true">REC ● <span id="clock">00:00:00</span></div>
+        <div class="hud hud-tr mono" aria-hidden="true">SP ▸ CH 03</div>
+        <div class="hud hud-bl mono" aria-hidden="true">LAT −22.9° · LON −43.2°</div>
+        <div class="hud hud-br mono" aria-hidden="true" id="hud-speed">VEL 088 KM/H</div>
+      </section>
+
+      <!-- ================= SOBRE ================= -->
+      <section id="sobre" class="section">
+        <header class="sec-head reveal">
+          <span class="sec-num">01</span>
+          <h2 class="sec-title" id="sec-sobre" data-text="SOBRE MIM">SOBRE MIM</h2>
+          <span class="sec-jp">自己紹介</span>
+        </header>
+        <div class="about-grid" id="about"></div>
+      </section>
+
+      <!-- ================= STACK ================= -->
+      <section id="stack" class="section">
+        <header class="sec-head reveal">
+          <span class="sec-num">02</span>
+          <h2 class="sec-title" id="sec-stack" data-text="STACK">STACK</h2>
+          <span class="sec-jp">技術スタック</span>
+        </header>
+        <p class="sec-lead reveal" id="stack-lead">Cada fita é uma área. Passe o mouse para tocar — <span class="led led-3"></span> uso diário · <span class="led led-2"></span> uso frequente · <span class="led led-1"></span> explorando.</p>
+        <div class="tapes" id="tapes"></div>
+        <div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+      </section>
+
+      <!-- ================= PROJETOS ================= -->
+      <section id="projetos" class="section">
+        <header class="sec-head reveal">
+          <span class="sec-num">03</span>
+          <h2 class="sec-title" id="sec-projetos" data-text="PROJETOS">PROJETOS</h2>
+          <span class="sec-jp">プロジェクト</span>
+        </header>
+        <p class="sec-lead reveal" id="proj-lead">Bem-vindo à <strong>Video Locadora GJ</strong>. Escolha uma fita e aperte play. <em>Seja gentil, rebobine.</em></p>
+        <div class="shelf-filters reveal" id="filters" role="tablist" aria-label="Filtrar projetos"></div>
+        <div class="shelf" id="shelf"></div>
+      </section>
+
+      <!-- ================= ARCADE ================= -->
+      <section id="arcade" class="section">
+        <header class="sec-head reveal">
+          <span class="sec-num">04</span>
+          <h2 class="sec-title" id="sec-arcade" data-text="ARCADE">ARCADE</h2>
+          <span class="sec-jp">アーケード</span>
+        </header>
+        <div class="arcade-card win reveal">
+          <div class="win-bar"><span class="win-title">neon_drift_84.exe — Three.js 3D Racer</span><span class="win-btns"><i>_</i><i>□</i><i>×</i></span></div>
+          <div class="arcade-body">
+            <div class="arcade-art" aria-hidden="true">
+              <div class="arcade-sun"></div>
+              <div class="arcade-road"></div>
+              <div class="arcade-marquee">
+                <span class="pixel">OUTRUN 3D ENGINE</span>
+                <strong>NEON DRIFT <em>'84</em></strong>
+                <small class="mono">HI-SCORE: <span id="arcade-hi">000000</span></small>
+              </div>
+            </div>
+            <div class="arcade-info">
+              <p class="arcade-lead" id="arcade-lead">Dê uma pausa do portfólio e acelere um <strong>superesportivo dos anos 80</strong> pela rodovia vaporwave em 3D. Desvie de rivais e barreiras laser, faça <em>Near Miss</em> para multiplicar o combo e queime Nitro rumo ao pôr do sol.</p>
+              <ul class="arcade-keys mono" id="arcade-keys">
+                <li><kbd>←</kbd> <kbd>→</kbd> ou <kbd>A</kbd> <kbd>D</kbd> — dirigir &amp; driftar</li>
+                <li><kbd>ESPAÇO</kbd> ou <kbd>W</kbd> — ativar <strong>NITRO TURBO</strong></li>
+                <li>💎 cristais recarregam nitro · 🛡 prismas verdes dão escudo</li>
+              </ul>
+              <div class="arcade-cta">
+                <button type="button" class="btn btn-neon" id="arcade-cta" data-play-game>▶ INSERT COIN — JOGAR AGORA</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= CONTATO ================= -->
+      <section id="contato" class="section">
+        <header class="sec-head reveal">
+          <span class="sec-num">05</span>
+          <h2 class="sec-title" id="sec-contato" data-text="CONTATO">CONTATO</h2>
+          <span class="sec-jp">お問い合わせ</span>
+        </header>
+        <div class="contact-grid">
+          <div class="win terminal reveal" id="terminal">
+            <div class="win-bar"><span class="win-title">gabriel@neon-os: ~</span><span class="win-btns"><i>_</i><i>□</i><i>×</i></span></div>
+            <div class="term-body" id="term-body">
+              <div id="term-out"></div>
+              <label class="term-line"><span class="term-prompt">visitante@neon-os:~$</span><input id="term-in" autocomplete="off" spellcheck="false" aria-label="Terminal: digite um comando" /></label>
+            </div>
+          </div>
+          <div class="contact-side reveal" id="contact-links"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-aes" aria-hidden="true">ＡＥＳＴＨＥＴＩＣ</div>
+      <p class="mono" id="footer-copy">FEITO COM <span class="heart">♥</span>, THREE.JS E MUITO NEON — © <span id="year"></span> GABRIEL JESUS</p>
+      <p class="mono dim">↑ ↑ ↓ ↓ ← → ← → B A</p>
+    </footer>
+
+    <!-- ================= TV (project modal) ================= -->
+    <dialog id="tv" closedby="any" aria-label="Detalhes do projeto">
+      <div class="tv">
+        <div class="tv-screen">
+          <div class="tv-static" aria-hidden="true"></div>
+          <div class="tv-osd mono" aria-hidden="true"><span id="tv-ch">▶ PLAY · CH 01</span><span id="tv-counter">0:00:00</span></div>
+          <div class="tv-content" id="tv-content"></div>
+        </div>
+        <div class="tv-panel">
+          <span class="tv-brand">GJ-TRINITRON</span>
+          <div class="tv-nav">
+            <button class="tv-ch-btn" id="tv-prev" title="Fita anterior">⏮</button>
+            <button class="tv-ch-btn" id="tv-next" title="Próxima fita">⏭</button>
+          </div>
+          <div class="tv-knobs" aria-hidden="true"><i></i><i></i></div>
+          <button class="btn btn-neon tv-eject" id="tv-close">⏏ EJECT</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- ================= ARCADE STAGE (fullscreen 3D game) ================= -->
+    <div id="arcade-stage" class="arcade-stage" aria-hidden="true" role="dialog" aria-label="Neon Drift '84 — Jogo 3D">
+      <canvas id="game-canvas"></canvas>
+
+      <div class="g-hud">
+        <div class="g-hud-left">
+          <div class="g-stat"><small class="pixel">SCORE</small><b id="g-score">000000</b></div>
+          <div class="g-stat"><small class="pixel">COMBO</small><b id="g-combo" class="g-combo">×1</b></div>
+          <div class="g-stat"><small class="pixel">BEST</small><b id="g-best">0</b></div>
+        </div>
+        <div class="g-hud-right">
+          <span class="g-shield pixel" id="g-shield" hidden>🛡 ESCUDO</span>
+          <div class="g-speed mono" id="g-speed">140 KM/H</div>
+          <button type="button" class="tool" id="g-sound" aria-pressed="false" title="Ligar/desligar som">♪ SOM</button>
+          <button type="button" class="tool g-exit-btn" id="g-exit" title="Sair do jogo (ESC)">✕ SAIR</button>
+        </div>
+      </div>
+
+      <div class="g-nitro-wrap" aria-hidden="true">
+        <span class="pixel">NITRO</span>
+        <div class="g-nitro-track"><i id="g-nitro"></i></div>
+      </div>
+
+      <div class="g-popup pixel" id="g-popup" aria-live="polite"></div>
+
+      <div class="g-overlay" id="g-title">
+        <p class="pixel g-sub">◄ THREE.JS VAPORWAVE RACER ►</p>
+        <h2 class="g-logo"><span class="chrome" data-text="NEON DRIFT">NEON DRIFT</span><em>'84</em></h2>
+        <p class="mono g-hint" id="g-hint">← → / A D dirigir · ESPAÇO nitro · passe rente para NEAR MISS</p>
+        <button type="button" class="btn btn-neon" id="g-start">▶ PRESS START</button>
+      </div>
+
+      <div class="g-overlay" id="g-over" hidden>
+        <p class="pixel g-crash">WRECKED // SYSTEM CRASH</p>
+        <h2 class="g-logo"><span class="chrome" data-text="GAME OVER">GAME OVER</span></h2>
+        <p class="g-final-score mono">SCORE: <strong id="g-over-score">0</strong></p>
+        <p class="pixel g-final-best" id="g-over-best">RECORDE: 0</p>
+        <div class="g-over-btns">
+          <button type="button" class="btn btn-neon" id="g-retry">↻ JOGAR DE NOVO</button>
+          <button type="button" class="btn btn-ghost" id="g-exit-over">⏏ VOLTAR AO SITE</button>
+        </div>
+      </div>
+
+      <div class="g-touch" aria-label="Controles na tela">
+        <button type="button" class="g-tbtn" id="g-left" aria-label="Esquerda">◀</button>
+        <button type="button" class="g-tbtn g-tboost" id="g-boost" aria-label="Nitro">⚡ NITRO</button>
+        <button type="button" class="g-tbtn" id="g-right" aria-label="Direita">▶</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

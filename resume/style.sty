@@ -1,0 +1,222 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{style}[2026/11/28 Editorial Retrowave CV Style]
+
+\RequirePackage[a4paper, top=3.85cm, bottom=1.35cm, left=1.45cm, right=1.45cm]{geometry}
+\RequirePackage{fontspec}
+\RequirePackage{xcolor}
+\RequirePackage{tikz}
+\usetikzlibrary{calc,fadings}
+\RequirePackage{enumitem}
+\RequirePackage{hyperref}
+\RequirePackage{parskip}
+\RequirePackage{tabularx}
+\RequirePackage{ragged2e}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+% ---- Fonts (local bundled Google Fonts TTFs) ----
+\setmainfont{Inter-400.ttf}[
+  Path = fonts/,
+  BoldFont = Inter-700.ttf,
+  ItalicFont = Inter-400.ttf,
+  BoldItalicFont = Inter-700.ttf,
+  UprightFeatures = {SmallCapsFont = Inter-600.ttf},
+]
+\newfontfamily\fontdisplay{Orbitron-900.ttf}[Path = fonts/]
+\newfontfamily\fonthead{ChakraPetch-700.ttf}[Path = fonts/]
+\newfontfamily\fontsemi{Inter-600.ttf}[Path = fonts/]
+\newfontfamily\fontmono{JetBrainsMono-400.ttf}[
+  Path = fonts/,
+  BoldFont = JetBrainsMono-600.ttf,
+]
+
+% ---- Editorial Retrowave Color Palette (Print & Screen Optimized) ----
+\definecolor{NightBg}{HTML}{120624}
+\definecolor{NightBg2}{HTML}{220B42}
+\definecolor{Ink}{HTML}{1A1526}
+\definecolor{Muted}{HTML}{5A5070}
+\definecolor{RuleCol}{HTML}{E5DFF0}
+\definecolor{DotEmpty}{HTML}{C4B9DC}
+\definecolor{ChipBg}{HTML}{F5F1FB}
+\definecolor{ChipBorder}{HTML}{DCD2EE}
+\definecolor{AccentPink}{HTML}{C91D97}
+\definecolor{AccentCyan}{HTML}{0083A3}
+\definecolor{AccentViolet}{HTML}{6B4CE6}
+\definecolor{HeaderPink}{HTML}{FF3AD6}
+\definecolor{HeaderCyan}{HTML}{4EEBFF}
+\definecolor{HeaderYellow}{HTML}{FFE074}
+\definecolor{HeaderText}{HTML}{EFE8FF}
+
+\color{Ink}
+
+\hypersetup{
+  colorlinks = true,
+  urlcolor   = AccentCyan,
+  linkcolor  = AccentCyan,
+  pdfborder  = {0 0 0},
+}
+
+% ---- Header Banner (drawn directly on page so XeTeX registers all TikZ shades & opacities cleanly) ----
+\newcommand{\cvheader}[4]{%
+  % #1 = Name, #2 = Subtitle, #3 = Contact line, #4 = Right badge (e.g. PT-BR / EN)
+  \begin{tikzpicture}[remember picture, overlay]
+    % Dark header rectangle
+    \shade[left color=NightBg, right color=NightBg2]
+      (current page.north west) rectangle ($(current page.north east) - (0, 3.25cm)$);
+
+    % Tasteful low-opacity retrowave sliced sun + perspective grid on right edge
+    \begin{scope}
+      \clip (current page.north west) rectangle ($(current page.north east) - (0, 3.25cm)$);
+      \coordinate (sunC) at ($(current page.north east) - (3.05cm, 2.22cm)$);
+      \begin{scope}
+        \clip (sunC) circle (1.10cm);
+        \shade[top color=HeaderYellow, bottom color=HeaderPink, opacity=0.30]
+          (sunC) circle (1.10cm);
+        \foreach \y/\h in {0.06/0.045, 0.23/0.06, 0.42/0.075, 0.63/0.095, 0.86/0.115}{
+          \fill[NightBg2] ($(sunC)+(-1.2cm, -\y cm)$) rectangle ($(sunC)+(1.2cm, -\y cm - \h cm)$);
+        }
+      \end{scope}
+      \draw[HeaderCyan, opacity=0.16, line width=0.45pt]
+        ($(current page.north east) - (7.6cm, 2.48cm)$) -- ($(current page.north east) - (0cm, 2.48cm)$);
+      \draw[HeaderPink, opacity=0.18, line width=0.4pt]
+        ($(current page.north east) - (7.1cm, 2.78cm)$) -- ($(current page.north east) - (0cm, 2.78cm)$);
+      \draw[HeaderPink, opacity=0.20, line width=0.4pt]
+        ($(current page.north east) - (6.8cm, 3.06cm)$) -- ($(current page.north east) - (0cm, 3.06cm)$);
+      \foreach \dx in {-2.6,-1.6,-0.6,0.4,1.4,2.4}{
+        \draw[HeaderCyan, opacity=0.13, line width=0.35pt]
+          ($(sunC) + (\dx*0.42 cm, -0.26cm)$) -- ($(sunC) + (\dx*1.40 cm, -1.12cm)$);
+      }
+    \end{scope}
+
+    % Signature 2.2pt neon horizon bar at bottom of header
+    \shade[left color=HeaderPink, middle color=AccentViolet, right color=HeaderCyan]
+      ($(current page.north west) - (0, 3.25cm)$) rectangle ($(current page.north east) - (0, 3.33cm)$);
+
+    % Name, Subtitle & Contact inside header
+    \node[anchor=north west, inner sep=0pt] at ($(current page.north west) + (1.45cm, -0.60cm)$) {%
+      {\fontdisplay\fontsize{22}{24}\selectfont\color{white}#1}%
+    };
+    \node[anchor=north west, inner sep=0pt] at ($(current page.north west) + (1.45cm, -1.50cm)$) {%
+      {\fontmono\bfseries\fontsize{8.6}{10}\selectfont\color{HeaderCyan}#2}%
+    };
+    \node[anchor=north west, inner sep=0pt] at ($(current page.north west) + (1.45cm, -2.26cm)$) {%
+      {\fontsize{8.5}{10}\selectfont\color{HeaderText}#3}%
+    };
+
+    % Subtle top-right edition tag
+    \node[anchor=north east, inner sep=0pt] at ($(current page.north east) + (-1.45cm, -0.68cm)$) {%
+      {\fontmono\fontsize{7.5}{9}\selectfont\color{HeaderCyan}#4}%
+    };
+
+    % Clean footer hairline & caption
+    \draw[RuleCol, line width=0.6pt]
+      ($(current page.south west) + (1.45cm, 1.02cm)$) -- ($(current page.south east) + (-1.45cm, 1.02cm)$);
+    \node[anchor=west, inner sep=0pt] at ($(current page.south west) + (1.45cm, 0.68cm)$) {%
+      {\fontmono\fontsize{7.2}{8}\selectfont\color{Muted}GABRIEL JESUS · RIO DE JANEIRO, BR · github.com/gabrieljcodes}%
+    };
+    \node[anchor=east, inner sep=0pt] at ($(current page.south east) + (-1.45cm, 0.68cm)$) {%
+      {\fontmono\fontsize{7.2}{8}\selectfont\color{AccentPink}#4}%
+    };
+  \end{tikzpicture}\par\vspace{-\baselineskip}%
+}
+
+% ---- Section Header ----
+\newcommand{\cvsec}[2]{%
+  \vspace{0.34cm}%
+  {\fontmono\bfseries\fontsize{8.2}{10}\selectfont\color{AccentPink}#1}\hspace{0.45em}%
+  {\fonthead\fontsize{10.4}{12}\selectfont\color{NightBg}\MakeUppercase{#2}}\par
+  \vspace{0.08cm}%
+  \noindent\begin{tikzpicture}
+    \draw[RuleCol, line width=0.7pt] (0,0) -- (\linewidth-1.5pt,0);
+    \draw[AccentPink, line width=1.4pt] (0,0) -- (1.05cm,0);
+  \end{tikzpicture}\par
+  \vspace{0.18cm}%
+}
+
+% ---- First section in a column (no extra top margin) ----
+\newcommand{\cvsecfirst}[2]{%
+  {\fontmono\bfseries\fontsize{8.2}{10}\selectfont\color{AccentPink}#1}\hspace{0.45em}%
+  {\fonthead\fontsize{10.4}{12}\selectfont\color{NightBg}\MakeUppercase{#2}}\par
+  \vspace{0.08cm}%
+  \noindent\begin{tikzpicture}
+    \draw[RuleCol, line width=0.7pt] (0,0) -- (\linewidth-1.5pt,0);
+    \draw[AccentPink, line width=1.4pt] (0,0) -- (1.05cm,0);
+  \end{tikzpicture}\par
+  \vspace{0.18cm}%
+}
+
+% ---- Project Entry ----
+% #1 = Title, #2 = Tag/Year, #3 = Repo URL, #4 = Repo Label, #5 = Stack line
+\newcommand{\cvproject}[5]{%
+  \noindent
+  {\fonthead\fontsize{10}{11.5}\selectfont\color{NightBg}#1}%
+  \hspace{0.45em}{\fontmono\fontsize{7.5}{9}\selectfont\href{#3}{#4}}%
+  \hfill
+  \tikz[baseline=(t.base)]{%
+    \node[fill=ChipBg, draw=ChipBorder, rounded corners=2pt, inner xsep=4.5pt, inner ysep=1.8pt, line width=0.4pt] (t)
+      {\fontmono\bfseries\fontsize{6.8}{8}\selectfont\color{AccentViolet}#2};%
+  }\par
+  \vspace{0.05cm}%
+  {\fontmono\fontsize{7.4}{9}\selectfont\color{Muted}#5}\par
+  \vspace{0.07cm}%
+}
+
+% ---- Clean Compact Bullet List ----
+\newlist{cvlist}{itemize}{1}
+\setlist[cvlist]{%
+  label={\tikz[baseline=-1pt]\fill[AccentPink](0,0)--(0.11cm,0.06cm)--(0,0.12cm)--cycle;},
+  before=\RaggedRight,
+  leftmargin=1.15em,
+  itemsep=2pt,
+  topsep=0pt,
+  parsep=0pt,
+  partopsep=0pt,
+}
+
+% ---- Language Mastery Row (3 editorial dots mirroring portfolio cassettes) ----
+\newcommand{\cvlang}[2]{%
+  \noindent{\fontsemi\fontsize{8.6}{10.5}\selectfont\color{Ink}#1}\hfill
+  \tikz[baseline=-2.4pt]{%
+    \foreach \i in {1,2,3}{%
+      \ifnum\i>#2
+        \fill[DotEmpty] (\i*0.30cm, 0) circle (2.2pt);
+      \else
+        \fill[AccentPink] (\i*0.30cm, 0) circle (2.2pt);
+      \fi
+    }%
+  }\par
+  \vspace{0.13cm}%
+}
+
+% ---- Legend Mini Dots ----
+\newcommand{\cvlegenddots}[1]{%
+  \tikz[baseline=-1.9pt]{%
+    \foreach \i in {1,2,3}{%
+      \ifnum\i>#1
+        \fill[DotEmpty] (\i*0.21cm, 0) circle (1.55pt);
+      \else
+        \fill[AccentPink] (\i*0.21cm, 0) circle (1.55pt);
+      \fi
+    }%
+  }%
+}
+
+% ---- Skill Category Block ----
+\newcommand{\cvskillgroup}[2]{%
+  \noindent{\fontmono\bfseries\fontsize{7.4}{9}\selectfont\color{AccentCyan}\MakeUppercase{#1}}\par
+  \vspace{0.04cm}%
+  {\RaggedRight\fontsize{8.3}{11.2}\selectfont\color{Ink}#2\par}%
+  \vspace{0.23cm}%
+}
+
+% ---- Subtle Pill Tag ----
+\newcommand{\cvpill}[1]{%
+  \tikz[baseline=(p.base)]{%
+    \node[fill=ChipBg, draw=ChipBorder, rounded corners=2pt, inner xsep=4.5pt, inner ysep=2pt, line width=0.45pt] (p)
+      {\fontmono\fontsize{7.3}{8.5}\selectfont\color{Ink}#1};%
+  }%
+}
+
+\endinput
