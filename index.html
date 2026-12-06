@@ -106,7 +106,7 @@
           <p class="hero-sub" id="hero-sub">Desenvolvo <strong>sistemas back-end</strong>, <strong>aplicações web &amp; desktop</strong>, <strong>serviços em tempo real</strong> e <strong>infraestrutura em nuvem</strong> — com foco em Go, Rust, TypeScript e C/C++.</p>
           <div class="hero-cta">
             <a href="#projetos" class="btn btn-neon" id="cta-projects">▶ VER PROJETOS</a>
-            <button type="button" class="btn btn-arcade" data-play-game>🕹️ NEON DRIFT '84</button>
+            <a href="#arcade" class="btn btn-arcade" id="cta-arcade">🕹️ FLIPERAMA 3D</a>
             <a href="#contato" class="btn btn-ghost" id="cta-contact">✉ FALAR COMIGO</a>
           </div>
         </div>
@@ -151,60 +151,77 @@
         <div class="shelf" id="shelf"></div>
       </section>
 
-      <!-- ================= ARCADE ================= -->
+      <!-- ================= ARCADE (3D FLIPERAMA) ================= -->
       <section id="arcade" class="section">
         <header class="sec-head reveal">
           <span class="sec-num">04</span>
-          <h2 class="sec-title" id="sec-arcade" data-text="ARCADE">ARCADE</h2>
+          <h2 class="sec-title" id="sec-arcade" data-text="FLIPERAMA">FLIPERAMA</h2>
           <span class="sec-jp">アーケード</span>
         </header>
+        <p class="sec-lead reveal" id="arcade-hall-lead">Bem-vindo ao <strong>GJ Arcade '84</strong>. Clique em qualquer gabinete 3D para escolher seu jogo e dispute o <em>Rank Global verificado</em>.</p>
         <div class="arcade-card win reveal">
-          <div class="win-bar"><span class="win-title">neon_drift_84.exe — Three.js 3D Racer</span><span class="win-btns"><i>_</i><i>□</i><i>×</i></span></div>
-          <div class="arcade-body">
-            <div class="arcade-art" aria-hidden="true">
-              <div class="arcade-sun"></div>
-              <div class="arcade-road"></div>
-              <div class="arcade-marquee">
-                <span class="pixel">OUTRUN 3D ENGINE</span>
-                <strong>NEON DRIFT <em>'84</em></strong>
-                <div class="arcade-champ" id="arcade-champ">
-                  <span class="pixel" id="arcade-champ-label">MELHOR PILOTO</span>
-                  <b class="mono" id="arcade-champ-val">👑 SEJA O #1</b>
-                </div>
-                <small class="mono">HI-SCORE: <span id="arcade-hi">000000</span></small>
+          <div class="win-bar"><span class="win-title">gj_arcade_84.exe — Three.js 3D Game Center</span><span class="win-btns"><i>_</i><i>□</i><i>×</i></span></div>
+
+          <!-- Interactive 3D Fliperama Hall Viewport -->
+          <div class="arcade-hall">
+            <canvas id="arcade-room-canvas" aria-label="Fliperama 3D interativo"></canvas>
+            <div class="hall-hud hall-hud-top">
+              <span class="hall-badge pixel" id="hall-badge">🕹️ GJ ARCADE '84 · 3 JOGOS</span>
+              <div class="hall-nav">
+                <button type="button" class="hall-arrow" id="hall-prev" aria-label="Gabinete anterior">◀</button>
+                <span class="mono hall-counter" id="hall-counter">01 / 04</span>
+                <button type="button" class="hall-arrow" id="hall-next" aria-label="Próximo gabinete">▶</button>
               </div>
             </div>
+            <div class="hall-hud hall-hud-bot">
+              <div class="hall-focus">
+                <span class="pixel" id="hall-focus-tag">CABINET 01 · THREE.JS 3D</span>
+                <strong id="hall-focus-title">NEON DRIFT '84</strong>
+              </div>
+              <div class="arcade-champ" id="arcade-champ">
+                <span class="pixel" id="arcade-champ-label">MELHOR PILOTO</span>
+                <b class="mono" id="arcade-champ-val">👑 SEJA O #1</b>
+              </div>
+            </div>
+          </div>
+
+          <!-- Single-row Accessible Cabinet Selector Tablist -->
+          <div class="cab-tabs" id="cab-tabs" role="tablist" aria-label="Escolher gabinete do fliperama"></div>
+
+          <!-- Selected Cabinet Deck: Game Info + Live Global Leaderboard -->
+          <div class="arcade-deck" id="arcade-deck" role="tabpanel" aria-labelledby="cab-tab-neondrift">
             <div class="arcade-info">
-              <p class="arcade-lead" id="arcade-lead">Dê uma pausa do portfólio e acelere um <strong>superesportivo dos anos 80</strong> pela rodovia vaporwave em 3D. Desvie de rivais e barreiras laser, faça <em>Near Miss</em> para multiplicar o combo e queime Nitro rumo ao pôr do sol.</p>
-              <ul class="arcade-keys mono" id="arcade-keys">
-                <li><kbd>←</kbd> <kbd>→</kbd> ou <kbd>A</kbd> <kbd>D</kbd> — dirigir &amp; driftar</li>
-                <li><kbd>ESPAÇO</kbd> ou <kbd>W</kbd> — ativar <strong>NITRO TURBO</strong></li>
-                <li>💎 cristais recarregam nitro · 🛡 prismas verdes dão escudo</li>
-              </ul>
+              <div class="cab-meta-row">
+                <span class="cab-genre pixel" id="cab-genre">OUTRUN 3D RACER</span>
+                <span class="cab-verified pixel" id="cab-verified">🛡 ANTI-CHEAT</span>
+                <span class="cab-hi mono">HI-SCORE: <b id="arcade-hi">000000</b></span>
+              </div>
+              <p class="arcade-lead" id="arcade-lead"></p>
+              <ul class="arcade-keys mono" id="arcade-keys"></ul>
               <div class="arcade-cta">
                 <button type="button" class="btn btn-neon" id="arcade-cta" data-play-game>▶ INSERT COIN — JOGAR AGORA</button>
               </div>
             </div>
-          </div>
-          <div class="arcade-rank">
-            <div class="arcade-rank-head">
-              <span class="pixel" id="arcade-rank-title">👑 RANK GLOBAL // TOP PILOTOS</span>
-              <span class="mono arcade-rank-count" id="arcade-rank-count"></span>
-            </div>
-            <div class="rank-table-wrap" tabindex="0" role="region" aria-labelledby="arcade-rank-caption">
-              <table class="rank-table">
-                <caption id="arcade-rank-caption" class="visually-hidden">Ranking global de Neon Drift '84</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" id="rank-col-pos">#</th>
-                    <th scope="col" id="rank-col-pilot">PILOTO</th>
-                    <th scope="col" id="rank-col-score">PONTOS</th>
-                  </tr>
-                </thead>
-                <tbody id="arcade-rank-body">
-                  <tr><td colspan="3" class="rank-empty mono">CARREGANDO RANK GLOBAL...</td></tr>
-                </tbody>
-              </table>
+            <div class="arcade-rank">
+              <div class="arcade-rank-head">
+                <span class="pixel" id="arcade-rank-title">👑 RANK GLOBAL // NEON DRIFT '84</span>
+                <span class="mono arcade-rank-count" id="arcade-rank-count"></span>
+              </div>
+              <div class="rank-table-wrap" tabindex="0" role="region" aria-labelledby="arcade-rank-caption">
+                <table class="rank-table">
+                  <caption id="arcade-rank-caption" class="visually-hidden">Ranking global do fliperama</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" id="rank-col-pos">#</th>
+                      <th scope="col" id="rank-col-pilot">PILOTO</th>
+                      <th scope="col" id="rank-col-score">PONTOS</th>
+                    </tr>
+                  </thead>
+                  <tbody id="arcade-rank-body">
+                    <tr><td colspan="3" class="rank-empty mono">CARREGANDO RANK GLOBAL...</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -276,15 +293,15 @@
       </div>
 
       <div class="g-nitro-wrap" aria-hidden="true">
-        <span class="pixel">NITRO</span>
+        <span class="pixel" id="g-meter-label">NITRO</span>
         <div class="g-nitro-track"><i id="g-nitro"></i></div>
       </div>
 
       <div class="g-popup pixel" id="g-popup" aria-live="polite"></div>
 
       <div class="g-overlay" id="g-title">
-        <p class="pixel g-sub">◄ THREE.JS VAPORWAVE RACER ►</p>
-        <h2 class="g-logo"><span class="chrome" data-text="NEON DRIFT">NEON DRIFT</span><em>'84</em></h2>
+        <p class="pixel g-sub" id="g-sub">◄ THREE.JS VAPORWAVE RACER ►</p>
+        <h2 class="g-logo"><span class="chrome" id="g-logo-main" data-text="NEON DRIFT">NEON DRIFT</span><em id="g-logo-year">'84</em></h2>
         <div class="g-title-champ mono" id="g-title-champ">👑 #1 GLOBAL: —</div>
         <p class="mono g-hint" id="g-hint">← → / A D dirigir · ESPAÇO nitro · passe rente para NEAR MISS</p>
         <form class="g-nick-form" id="g-nick-form">

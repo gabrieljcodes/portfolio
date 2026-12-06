@@ -4,6 +4,12 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createLaserBarrier, createPlayerCar, createRivalCar, type PlayerCarRig } from './car';
+import { CABINETS, type PlayableGameId } from './arcade-catalog';
+import {
+  NeonBreakerWorld,
+  SynthInvadersWorld,
+  type ArcadeGameWorld,
+} from './arcade-games';
 import {
   getStoredNick,
   isValidNick,
@@ -25,7 +31,7 @@ import {
 export type GameSfx = 'collect' | 'nearmiss' | 'nitro' | 'crash' | 'shield' | 'start';
 export type GameCallbacks = {
   onSfx?: (kind: GameSfx) => void;
-  onScoreChange?: (highScore: number) => void;
+  onScoreChange?: (game: PlayableGameId, highScore: number) => void;
   onRunEnd?: (payload: RunReplayPayload) => void;
   onClose?: () => void;
 };
@@ -37,8 +43,17 @@ type Particle = {
   maxLife: number;
 };
 
-const HI_KEY = 'neondrift_hi';
 const RIVAL_ACCENTS = ['#ff2bd6', '#ffe66d', '#00f0ff', '#ff6b35'];
+
+function loadHi(game: PlayableGameId): number {
+  const key = CABINETS.find((c) => c.id === game)?.hiKey || 'neondrift_hi';
+  return Number(localStorage.getItem(key) || 0);
+}
+
+function saveHi(game: PlayableGameId, score: number) {
+  const key = CABINETS.find((c) => c.id === game)?.hiKey || 'neondrift_hi';
+  localStorage.setItem(key, String(score));
+}
 
 type GamePalette = {
   line1: string;
@@ -226,10 +241,14 @@ export class NeonDriftGame {
   private canvas: HTMLCanvasElement;
   private renderer!: THREE.WebGLRenderer;
   private composer!: EffectComposer;
+  private renderPass!: RenderPass;
   private bloom!: UnrealBloomPass;
   private scene = new THREE.Scene();
   private camera!: THREE.PerspectiveCamera;
   private clock = new THREE.Clock();
+
+  private activeGame: PlayableGameId = 'neondrift';
+  private extraWorlds: Partial<Record<'invaders' | 'breaker', ArcadeGameWorld>> = {};
 
   private car!: PlayerCarRig;
   private terrainU!: Record<string, THREE.IUniform>;
@@ -266,7 +285,11 @@ export class NeonDriftGame {
   private visualTravel = 0;
   private visualSpeed = 30;
   private visualCarX = 0;
-  private highScore = Number(localStorage.getItem(HI_KEY) || 0);
+  private highScores: Record<PlayableGameId, number> = {
+    neondrift: loadHi('neondrift'),
+    invaders: loadHi('invaders'),
+    breaker: loadHi('breaker'),
+  };
   private camZ = 8.5;
   private shake = 0;
   private hyperPhase = -1;
@@ -280,10 +303,16 @@ export class NeonDriftGame {
   private hudSpeed!: HTMLElement;
   private hudCombo!: HTMLElement;
   private hudNitro!: HTMLElement;
+  private hudMeterLabel!: HTMLElement;
   private hudShield!: HTMLElement;
   private hudPopup!: HTMLElement;
   private overlayTitle!: HTMLElement;
   private overlayOver!: HTMLElement;
+  private titleSub!: HTMLElement;
+  private titleLogoMain!: HTMLElement;
+  private titleLogoYear!: HTMLElement;
+  private titleHint!: HTMLElement;
+  private touchBoostBtn!: HTMLElement;
   private overScore!: HTMLElement;
   private overBest!: HTMLElement;
   private nickForm!: HTMLFormElement;
@@ -303,10 +332,16 @@ export class NeonDriftGame {
     this.hudSpeed = root.querySelector('#g-speed')!;
     this.hudCombo = root.querySelector('#g-combo')!;
     this.hudNitro = root.querySelector('#g-nitro')!;
+    this.hudMeterLabel = root.querySelector('#g-meter-label')!;
     this.hudShield = root.querySelector('#g-shield')!;
     this.hudPopup = root.querySelector('#g-popup')!;
     this.overlayTitle = root.querySelector('#g-title')!;
     this.overlayOver = root.querySelector('#g-over')!;
+    this.titleSub = root.querySelector('#g-sub')!;
+    this.titleLogoMain = root.querySelector('#g-logo-main')!;
+    this.titleLogoYear = root.querySelector('#g-logo-year')!;
+    this.titleHint = root.querySelector('#g-hint')!;
+    this.touchBoostBtn = root.querySelector('#g-boost')!;
     this.overScore = root.querySelector('#g-over-score')!;
     this.overBest = root.querySelector('#g-over-best')!;
     this.nickForm = root.querySelector<HTMLFormElement>('#g-nick-form')!;
@@ -315,13 +350,19 @@ export class NeonDriftGame {
     this.retryBtn = root.querySelector<HTMLButtonElement>('#g-retry')!;
 
     if (this.playerNick) this.nickInput.value = this.playerNick;
-    this.hudBest.textContent = String(this.highScore);
+    this.hudBest.textContent = String(this.highScores.neondrift);
     this.bindControls();
   }
 
-  getHighScore() { return this.highScore; }
+  getHighScore(game: PlayableGameId = this.activeGame) { return this.highScores[game]; }
+  getActiveGame() { return this.activeGame; }
   getPlayerNick() { return this.playerNick; }
-  setLang(lang: 'pt' | 'en') { this.lang = lang; }
+  setLang(lang: 'pt' | 'en') {
+    this.lang = lang;
+    this.extraWorlds.invaders?.setLang(lang);
+    this.extraWorlds.breaker?.setLang(lang);
+    this.syncStageChrome();
+  }
 
   private basePalette(): GamePalette {
     return this.vapor ? PALETTE_VAPOR : PALETTE_OUTRUN;
@@ -362,8 +403,63 @@ export class NeonDriftGame {
 
   setVapor(on: boolean) {
     this.vapor = on;
+    this.extraWorlds.invaders?.setVapor(on);
+    this.extraWorlds.breaker?.setVapor(on);
     if (this.hyperPhase < 0 || HYPER_CYCLES[this.hyperPhase % HYPER_CYCLES.length].palette === null) {
       this.applyPaletteInstant(this.basePalette());
+    }
+  }
+
+  private getExtraWorld(id: 'invaders' | 'breaker'): ArcadeGameWorld {
+    let w = this.extraWorlds[id];
+    if (!w) {
+      const aspect = innerWidth / Math.max(1, innerHeight);
+      const cbs = {
+        onSfx: (k: GameSfx) => this.cb.onSfx?.(k),
+        onPopup: (txt: string) => this.popup(txt),
+        onCrash: () => this.finishRun(true),
+      };
+      w = id === 'invaders' ? new SynthInvadersWorld(aspect, cbs) : new NeonBreakerWorld(aspect, cbs);
+      w.setVapor(this.vapor);
+      w.setLang(this.lang);
+      this.extraWorlds[id] = w;
+    }
+    return w;
+  }
+
+  private syncStageChrome() {
+    const en = this.lang === 'en';
+    if (this.activeGame === 'invaders') {
+      this.titleSub.textContent = '◄ THREE.JS SYNTH WAVE BLASTER ►';
+      this.titleLogoMain.textContent = 'SYNTH INVADERS';
+      this.titleLogoMain.dataset.text = 'SYNTH INVADERS';
+      this.titleLogoYear.textContent = "'84";
+      this.titleHint.textContent = en
+        ? '← → / A D fly · SPACE fire plasma · hit UFOs for bonus'
+        : '← → / A D voar · ESPAÇO atirar · derrube OVNIs para bônus';
+      this.hudMeterLabel.textContent = en ? 'WAVE' : 'ONDA';
+      this.touchBoostBtn.textContent = en ? '⚡ FIRE' : '⚡ TIRO';
+    } else if (this.activeGame === 'breaker') {
+      this.titleSub.textContent = '◄ THREE.JS CYBER ARKANOID ►';
+      this.titleLogoMain.textContent = 'NEON BREAKER';
+      this.titleLogoMain.dataset.text = 'NEON BREAKER';
+      this.titleLogoYear.textContent = "'84";
+      this.titleHint.textContent = en
+        ? '← → / A D paddle · SPACE launch & dash · catch power-ups'
+        : '← → / A D raquete · ESPAÇO lançar & dash · pegue bônus';
+      this.hudMeterLabel.textContent = en ? 'STAGE' : 'FASE';
+      this.touchBoostBtn.textContent = en ? '⚡ LAUNCH' : '⚡ LANÇAR';
+    } else {
+      this.titleSub.textContent = '◄ THREE.JS VAPORWAVE RACER ►';
+      this.titleLogoMain.textContent = 'NEON DRIFT';
+      this.titleLogoMain.dataset.text = 'NEON DRIFT';
+      this.titleLogoYear.textContent = "'84";
+      this.titleHint.textContent = en
+        ? '← → / A D steer · SPACE nitro · pass close for NEAR MISS'
+        : '← → / A D dirigir · ESPAÇO nitro · passe rente para NEAR MISS';
+      this.hudMeterLabel.textContent = 'NITRO';
+      this.hudShield.textContent = en ? '🛡 SHIELD' : '🛡 ESCUDO';
+      this.touchBoostBtn.textContent = '⚡ NITRO';
     }
   }
 
@@ -517,7 +613,8 @@ export class NeonDriftGame {
     this.scene.add(this.car.group);
 
     this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(this.renderPass);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.36, 0.42, 0.62);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -526,8 +623,18 @@ export class NeonDriftGame {
     addEventListener('resize', this.onResize);
   }
 
-  open() {
+  open(gameId: PlayableGameId = 'neondrift') {
     if (!this.initialized) this.initScene();
+    this.activeGame = gameId;
+    if (gameId === 'neondrift') {
+      this.renderPass.scene = this.scene;
+      this.renderPass.camera = this.camera;
+    } else {
+      const world = this.getExtraWorld(gameId);
+      this.renderPass.scene = world.scene;
+      this.renderPass.camera = world.camera;
+    }
+    this.syncStageChrome();
     this.active = true;
     this.root.classList.add('open');
     this.root.setAttribute('aria-hidden', 'false');
@@ -550,15 +657,22 @@ export class NeonDriftGame {
 
   private showTitle(focusNick = false) {
     this.state = 'title';
-    this.clearEntities();
-    this.visualCarX = 0;
-    this.visualSpeed = 28;
-    this.hyperPhase = -1;
-    this.applyPaletteInstant(this.basePalette());
-    this.car.group.position.set(0, 0, 0);
+    if (this.activeGame === 'neondrift') {
+      this.clearEntities();
+      this.visualCarX = 0;
+      this.visualSpeed = 28;
+      this.hyperPhase = -1;
+      this.applyPaletteInstant(this.basePalette());
+      this.car.group.position.set(0, 0, 0);
+    } else {
+      this.getExtraWorld(this.activeGame).clearForTitle();
+    }
     this.overlayTitle.hidden = false;
     this.overlayOver.hidden = true;
-    this.hudBest.textContent = String(this.highScore);
+    this.hudBest.textContent = String(this.highScores[this.activeGame]);
+    this.hudScore.textContent = '000000';
+    this.hudCombo.textContent = '×1';
+    this.hudShield.hidden = true;
     const saved = getStoredNick();
     if (saved && !this.nickInput.value) {
       this.playerNick = saved;
@@ -578,35 +692,41 @@ export class NeonDriftGame {
     this.startBtn.disabled = true;
     this.retryBtn.disabled = true;
 
+    const targetGame = this.activeGame;
     let session = null;
     try {
-      session = await startVerifiedRun(this.playerNick);
+      session = await startVerifiedRun(this.playerNick, targetGame);
     } finally {
       this.starting = false;
       this.startBtn.disabled = false;
       this.retryBtn.disabled = false;
     }
 
-    if (!this.active) return;
+    if (!this.active || this.activeGame !== targetGame) return;
 
-    this.clearEntities();
     const fallbackSeed = (crypto.getRandomValues(new Uint32Array(1))[0] || 1) >>> 0;
     const seed = session ? session.seed : fallbackSeed;
     this.runId = session ? session.runId : null;
-    this.sim = new NeonDriftSim(seed);
     this.accumulator = 0;
     this.inputLog = [];
     this.lastInputMask = 0;
     this.untrustedInputs = 0;
 
+    if (targetGame === 'neondrift') {
+      this.clearEntities();
+      this.sim = new NeonDriftSim(seed);
+      this.visualCarX = 0;
+      this.visualSpeed = this.sim.speed;
+      this.visualTravel = 0;
+      this.camZ = 8.5;
+      this.shake = 0;
+      this.hyperPhase = -1;
+      this.applyPaletteInstant(this.basePalette());
+    } else {
+      this.getExtraWorld(targetGame).reset(seed);
+    }
+
     this.state = 'playing';
-    this.visualCarX = 0;
-    this.visualSpeed = this.sim.speed;
-    this.visualTravel = 0;
-    this.camZ = 8.5;
-    this.shake = 0;
-    this.hyperPhase = -1;
-    this.applyPaletteInstant(this.basePalette());
     this.overlayTitle.hidden = true;
     this.overlayOver.hidden = true;
     this.clock.getDelta();
@@ -735,32 +855,41 @@ export class NeonDriftGame {
   private finishRun(crashed: boolean) {
     if (this.state !== 'playing') return;
     this.state = 'over';
+    const isDrift = this.activeGame === 'neondrift';
+    const extra = isDrift ? null : this.getExtraWorld(this.activeGame as 'invaders' | 'breaker');
+
     if (crashed) {
-      this.shake = 1.4;
       this.cb.onSfx?.('crash');
-      this.spawnParticles(new THREE.Vector3(this.sim.carX, 0.7, 0), '#ff2bd6', 28, 16);
-      this.spawnParticles(new THREE.Vector3(this.sim.carX, 0.7, 0), '#ffe66d', 18, 12);
+      if (isDrift) {
+        this.shake = 1.4;
+        this.spawnParticles(new THREE.Vector3(this.sim.carX, 0.7, 0), '#ff2bd6', 28, 16);
+        this.spawnParticles(new THREE.Vector3(this.sim.carX, 0.7, 0), '#ffe66d', 18, 12);
+      }
     }
 
-    const finalScore = Math.floor(this.sim.score);
-    const isNew = finalScore > this.highScore;
+    const finalScore = Math.floor(extra ? extra.getScore() : this.sim.score);
+    const ticks = extra ? extra.getTickCount() : this.sim.tickCount;
+    const curHi = this.highScores[this.activeGame];
+    const isNew = finalScore > curHi;
     if (isNew) {
-      this.highScore = finalScore;
-      localStorage.setItem(HI_KEY, String(this.highScore));
-      this.hudBest.textContent = String(this.highScore);
-      this.cb.onScoreChange?.(this.highScore);
+      this.highScores[this.activeGame] = finalScore;
+      saveHi(this.activeGame, finalScore);
+      this.hudBest.textContent = String(finalScore);
+      this.cb.onScoreChange?.(this.activeGame, finalScore);
     }
+    const bestNow = this.highScores[this.activeGame];
     this.overScore.textContent = String(finalScore);
     this.overBest.textContent = this.lang === 'en'
-      ? (isNew ? `★ NEW HIGH SCORE: ${this.highScore}` : `HIGH SCORE: ${this.highScore}`)
-      : (isNew ? `★ NOVO RECORDE: ${this.highScore}` : `RECORDE: ${this.highScore}`);
+      ? (isNew ? `★ NEW HIGH SCORE: ${bestNow}` : `HIGH SCORE: ${bestNow}`)
+      : (isNew ? `★ NOVO RECORDE: ${bestNow}` : `RECORDE: ${bestNow}`);
     this.overlayOver.hidden = false;
 
     const payload: RunReplayPayload = {
+      game: this.activeGame,
       runId: this.runId,
       nick: this.playerNick,
       clientScore: finalScore,
-      ticks: this.sim.tickCount,
+      ticks,
       inputs: this.inputLog,
       untrustedInputs: this.untrustedInputs,
     };
@@ -778,8 +907,11 @@ export class NeonDriftGame {
 
   private onResize = () => {
     if (!this.initialized) return;
-    this.camera.aspect = innerWidth / innerHeight;
+    const aspect = innerWidth / Math.max(1, innerHeight);
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    this.extraWorlds.invaders?.onResize(aspect);
+    this.extraWorlds.breaker?.onResize(aspect);
     this.renderer.setSize(innerWidth, innerHeight);
     this.composer.setSize(innerWidth, innerHeight);
   };
@@ -921,6 +1053,43 @@ export class NeonDriftGame {
   private tick = () => {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
+
+    // Delegate non-drift arcade games (Synth Invaders & Neon Breaker) to their 3D worlds
+    if (this.activeGame !== 'neondrift') {
+      const world = this.getExtraWorld(this.activeGame);
+      if (this.state === 'playing') {
+        this.accumulator += dt;
+        while (this.accumulator >= FIXED_DT && this.state === 'playing') {
+          const mask = this.readInputMask();
+          if (mask !== this.lastInputMask) {
+            this.inputLog.push([world.getTickCount(), mask]);
+            this.lastInputMask = mask;
+          }
+          world.step(mask);
+          this.accumulator -= FIXED_DT;
+        }
+      }
+
+      const mask = this.state === 'playing' ? this.readInputMask() : 0;
+      const rs = world.render(dt, t, mask, this.state);
+      this.bloom.strength += (rs.bloomStrength - this.bloom.strength) * Math.min(1, dt * 6);
+      this.bloom.threshold += (rs.bloomThreshold - this.bloom.threshold) * Math.min(1, dt * 6);
+
+      if (this.state === 'playing') {
+        this.hudScore.textContent = String(Math.floor(rs.score)).padStart(6, '0');
+        this.hudSpeed.textContent = rs.hudBadge;
+        this.hudCombo.textContent = `×${rs.combo}`;
+        this.hudCombo.classList.toggle('hot', rs.combo >= 3);
+        this.hudNitro.style.setProperty('--n', `${rs.meterPct.toFixed(1)}%`);
+        this.hudNitro.classList.toggle('burning', rs.meterHot);
+        this.hudNitro.classList.toggle('recharging', rs.meterWarn);
+        this.hudShield.hidden = !rs.shieldText;
+        if (rs.shieldText) this.hudShield.textContent = rs.shieldText;
+      }
+
+      this.composer.render();
+      return;
+    }
 
     let steerVisual = Math.sin(t * 0.6) * 0.25;
     let nitroOn = false;

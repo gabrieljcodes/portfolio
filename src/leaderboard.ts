@@ -1,4 +1,5 @@
 import type { InputSpan } from '../shared/sim';
+import type { PlayableGameId } from './arcade-catalog';
 
 export type LeaderboardEntry = {
   rank: number;
@@ -8,17 +9,22 @@ export type LeaderboardEntry = {
 };
 
 export type LeaderboardSnapshot = {
+  game: PlayableGameId;
   top: LeaderboardEntry[];
   champion: { nick: string; score: number } | null;
   totalPlayers: number;
 };
 
+export type AllLeaderboards = Record<PlayableGameId, LeaderboardSnapshot>;
+
 export type VerifiedRunSession = {
   runId: string;
   seed: number;
+  game: PlayableGameId;
 };
 
 export type RunReplayPayload = {
+  game: PlayableGameId;
   runId: string | null;
   nick: string;
   clientScore: number;
@@ -85,11 +91,11 @@ export function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export async function fetchLeaderboard(): Promise<LeaderboardSnapshot | null> {
+export async function fetchAllLeaderboards(): Promise<AllLeaderboards | null> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(API_LEADERBOARD, {
+    const res = await fetch(`${API_LEADERBOARD}?all=1`, {
       method: 'GET',
       headers: { accept: 'application/json' },
       cache: 'no-store',
@@ -97,19 +103,18 @@ export async function fetchLeaderboard(): Promise<LeaderboardSnapshot | null> {
     });
     clearTimeout(timer);
     if (!res.ok) return null;
-    const data = (await res.json()) as Partial<LeaderboardSnapshot>;
-    if (!Array.isArray(data.top)) return null;
-    return {
-      top: data.top,
-      champion: data.champion ?? null,
-      totalPlayers: Number(data.totalPlayers ?? data.top.length),
-    };
+    const data = (await res.json()) as { games?: Partial<AllLeaderboards> };
+    if (!data.games || !data.games.neondrift || !data.games.invaders || !data.games.breaker) return null;
+    return data.games as AllLeaderboards;
   } catch {
     return null;
   }
 }
 
-export async function startVerifiedRun(nick: string): Promise<VerifiedRunSession | null> {
+export async function startVerifiedRun(
+  nick: string,
+  game: PlayableGameId,
+): Promise<VerifiedRunSession | null> {
   const clean = sanitizeNick(nick);
   if (!isValidNick(clean)) return null;
   try {
@@ -121,14 +126,14 @@ export async function startVerifiedRun(nick: string): Promise<VerifiedRunSession
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({ nick: clean }),
+      body: JSON.stringify({ nick: clean, game }),
       signal: ctrl.signal,
     });
     clearTimeout(timer);
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<VerifiedRunSession>;
     if (typeof data.runId !== 'string' || typeof data.seed !== 'number') return null;
-    return { runId: data.runId, seed: data.seed >>> 0 };
+    return { runId: data.runId, seed: data.seed >>> 0, game };
   } catch {
     return null;
   }
@@ -152,6 +157,7 @@ export async function submitLeaderboardReplay(
       },
       body: JSON.stringify({
         runId: payload.runId,
+        game: payload.game,
         nick: clean,
         ticks: payload.ticks,
         inputs: payload.inputs,
@@ -178,6 +184,7 @@ export async function submitLeaderboardReplay(
         improved: Boolean(data.improved),
         entry: data.entry,
         snapshot: {
+          game: payload.game,
           top: data.top,
           champion: data.champion ?? null,
           totalPlayers: Number(data.totalPlayers ?? data.top.length),

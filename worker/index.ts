@@ -4,7 +4,12 @@ import {
   MAX_INPUT_TRANSITIONS,
   MAX_REPLAY_TICKS,
   type InputSpan,
+  type ReplayVerificationResult,
 } from '../shared/sim';
+import { verifyBreakerReplay, verifyInvadersReplay } from '../shared/arcade-sims';
+
+type GameId = 'neondrift' | 'invaders' | 'breaker';
+const VALID_GAMES: readonly GameId[] = ['neondrift', 'invaders', 'breaker'];
 
 interface ScoreRow {
   nick: string;
@@ -14,6 +19,7 @@ interface ScoreRow {
 
 interface ActiveRunRow {
   run_id: string;
+  game_id: string;
   nick_key: string;
   seed: number;
   started_at: number;
@@ -33,11 +39,17 @@ const TOP_LIMIT = 10;
 const STORE_LIMIT = 100;
 const RUN_TTL_MS = 35 * 60 * 1000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const START_RATE_MAX = 45;
-const SUBMIT_RATE_MAX = 30;
+const START_RATE_MAX = 60;
+const SUBMIT_RATE_MAX = 40;
 const NICK_WINDOW_MS = 60 * 60 * 1000;
 const MAX_NICKS_PER_IP = 6;
 const MAX_BODY_BYTES = 96 * 1024;
+
+function parseGameId(raw: unknown): GameId | null {
+  if (raw === undefined || raw === null || raw === '') return 'neondrift';
+  if (raw === 'neondrift' || raw === 'invaders' || raw === 'breaker') return raw;
+  return null;
+}
 
 function sanitizeNick(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -47,7 +59,6 @@ function sanitizeNick(raw: unknown): string | null {
   return cleaned;
 }
 
-/** Fast non-reversible IP fingerprint so raw client IPs are never stored in SQLite */
 function hashIp(ip: string): string {
   let h1 = 0x811c9dc5;
   let h2 = 0x9e3779b9;
@@ -63,6 +74,17 @@ function randomSeed(): number {
   const buf = new Uint32Array(1);
   crypto.getRandomValues(buf);
   return (buf[0] || 1) >>> 0;
+}
+
+function verifyForGame(
+  gameId: GameId,
+  seed: number,
+  ticks: number,
+  inputs: InputSpan[],
+): ReplayVerificationResult {
+  if (gameId === 'invaders') return verifyInvadersReplay(seed, ticks, inputs);
+  if (gameId === 'breaker') return verifyBreakerReplay(seed, ticks, inputs);
+  return verifyReplay(seed, ticks, inputs);
 }
 
 function json(data: unknown, status = 200): Response {
@@ -83,21 +105,37 @@ export class LeaderboardDO extends DurableObject {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ctx.blockConcurrencyWhile(async () => {
+      // Multi-game scores table (preserves existing Neon Drift records automatically)
       this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS scores (
-          nick_key TEXT PRIMARY KEY,
+        CREATE TABLE IF NOT EXISTS game_scores (
+          game_id TEXT NOT NULL,
+          nick_key TEXT NOT NULL,
           nick TEXT NOT NULL,
           score INTEGER NOT NULL,
-          updated_at INTEGER NOT NULL
+          updated_at INTEGER NOT NULL,
+          PRIMARY KEY (game_id, nick_key)
         )
       `);
       this.ctx.storage.sql.exec(`
-        CREATE INDEX IF NOT EXISTS idx_scores_rank
-          ON scores (score DESC, updated_at ASC)
+        CREATE INDEX IF NOT EXISTS idx_game_scores_rank
+          ON game_scores (game_id, score DESC, updated_at ASC)
       `);
+
+      // One-time migration of legacy single-game 'scores' table into game_scores ('neondrift')
+      const legacyTable = this.ctx.storage.sql
+        .exec("SELECT name FROM sqlite_master WHERE type='table' AND name='scores'")
+        .toArray();
+      if (legacyTable.length > 0) {
+        this.ctx.storage.sql.exec(`
+          INSERT OR IGNORE INTO game_scores (game_id, nick_key, nick, score, updated_at)
+          SELECT 'neondrift', nick_key, nick, score, updated_at FROM scores
+        `);
+      }
+
       this.ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS active_runs (
+        CREATE TABLE IF NOT EXISTS active_runs_v2 (
           run_id TEXT PRIMARY KEY,
+          game_id TEXT NOT NULL,
           nick_key TEXT NOT NULL,
           seed INTEGER NOT NULL,
           started_at INTEGER NOT NULL,
@@ -105,22 +143,23 @@ export class LeaderboardDO extends DurableObject {
         )
       `);
       this.ctx.storage.sql.exec(`
-        CREATE INDEX IF NOT EXISTS idx_runs_started
-          ON active_runs (started_at ASC)
+        CREATE INDEX IF NOT EXISTS idx_runs_v2_started
+          ON active_runs_v2 (started_at ASC)
       `);
     });
   }
 
-  private getSnapshot() {
+  private getSnapshot(gameId: GameId) {
     const rows = this.ctx.storage.sql
       .exec(
-        'SELECT nick, score, updated_at FROM scores ORDER BY score DESC, updated_at ASC LIMIT ?',
+        'SELECT nick, score, updated_at FROM game_scores WHERE game_id = ? ORDER BY score DESC, updated_at ASC LIMIT ?',
+        gameId,
         TOP_LIMIT,
       )
       .toArray() as unknown as ScoreRow[];
 
     const totalRow = this.ctx.storage.sql
-      .exec('SELECT COUNT(*) AS total FROM scores')
+      .exec('SELECT COUNT(*) AS total FROM game_scores WHERE game_id = ?', gameId)
       .toArray()[0] as { total?: number } | undefined;
 
     const top = rows.map((r, idx) => ({
@@ -131,6 +170,7 @@ export class LeaderboardDO extends DurableObject {
     }));
 
     return {
+      game: gameId,
       top,
       champion: top[0] ? { nick: top[0].nick, score: top[0].score } : null,
       totalPlayers: Number(totalRow?.total ?? 0),
@@ -177,7 +217,7 @@ export class LeaderboardDO extends DurableObject {
   }
 
   private pruneOldRuns(now: number) {
-    this.ctx.storage.sql.exec('DELETE FROM active_runs WHERE started_at < ?', now - RUN_TTL_MS);
+    this.ctx.storage.sql.exec('DELETE FROM active_runs_v2 WHERE started_at < ?', now - RUN_TTL_MS);
   }
 
   private async handleRunStart(request: Request, ipHash: string): Promise<Response> {
@@ -190,26 +230,26 @@ export class LeaderboardDO extends DurableObject {
       return json({ error: 'Payload too large.' }, 413);
     }
 
-    let body: { nick?: unknown };
+    let body: { nick?: unknown; game?: unknown };
     try {
-      body = (await request.json()) as { nick?: unknown };
+      body = (await request.json()) as { nick?: unknown; game?: unknown };
     } catch {
       return json({ error: 'Invalid JSON body.' }, 400);
     }
 
     const nick = sanitizeNick(body.nick);
-    if (!nick) {
-      return json({ error: 'Invalid nickname.' }, 400);
-    }
+    if (!nick) return json({ error: 'Invalid nickname.' }, 400);
+
+    const gameId = parseGameId(body.game);
+    if (!gameId) return json({ error: 'Unknown arcade game.' }, 400);
 
     const nickKey = nick.toLowerCase();
     const now = Date.now();
     this.pruneOldRuns(now);
 
-    // Limit open runs per IP to 5 (evict oldest) so abandoned restarts don't pile up
     this.ctx.storage.sql.exec(
-      `DELETE FROM active_runs WHERE ip_hash = ? AND run_id NOT IN (
-        SELECT run_id FROM active_runs WHERE ip_hash = ? ORDER BY started_at DESC LIMIT 4
+      `DELETE FROM active_runs_v2 WHERE ip_hash = ? AND run_id NOT IN (
+        SELECT run_id FROM active_runs_v2 WHERE ip_hash = ? ORDER BY started_at DESC LIMIT 4
       )`,
       ipHash,
       ipHash,
@@ -219,15 +259,16 @@ export class LeaderboardDO extends DurableObject {
     const seed = randomSeed();
 
     this.ctx.storage.sql.exec(
-      'INSERT INTO active_runs (run_id, nick_key, seed, started_at, ip_hash) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO active_runs_v2 (run_id, game_id, nick_key, seed, started_at, ip_hash) VALUES (?, ?, ?, ?, ?, ?)',
       runId,
+      gameId,
       nickKey,
       seed,
       now,
       ipHash,
     );
 
-    return json({ runId, seed });
+    return json({ runId, seed, game: gameId });
   }
 
   private async handleScoreSubmit(request: Request, ipHash: string): Promise<Response> {
@@ -252,6 +293,7 @@ export class LeaderboardDO extends DurableObject {
 
     let body: {
       runId?: unknown;
+      game?: unknown;
       nick?: unknown;
       ticks?: unknown;
       inputs?: unknown;
@@ -265,9 +307,10 @@ export class LeaderboardDO extends DurableObject {
     }
 
     const nick = sanitizeNick(body.nick);
-    if (!nick) {
-      return json({ saved: false, code: 'invalid_nick', error: 'Invalid nickname.' }, 400);
-    }
+    if (!nick) return json({ saved: false, code: 'invalid_nick', error: 'Invalid nickname.' }, 400);
+
+    const gameId = parseGameId(body.game);
+    if (!gameId) return json({ saved: false, code: 'invalid_game', error: 'Unknown game.' }, 400);
 
     const runId = typeof body.runId === 'string' ? body.runId.trim() : '';
     if (!/^[0-9a-f-]{36}$/i.test(runId)) {
@@ -279,7 +322,7 @@ export class LeaderboardDO extends DurableObject {
 
     const run = this.ctx.storage.sql
       .exec(
-        'SELECT run_id, nick_key, seed, started_at, ip_hash FROM active_runs WHERE run_id = ?',
+        'SELECT run_id, game_id, nick_key, seed, started_at, ip_hash FROM active_runs_v2 WHERE run_id = ?',
         runId,
       )
       .toArray()[0] as unknown as ActiveRunRow | undefined;
@@ -288,10 +331,13 @@ export class LeaderboardDO extends DurableObject {
       return json({ saved: false, code: 'invalid_or_used_session', error: 'Run session invalid or already submitted.' }, 403);
     }
 
-    // Consume single-use run token immediately to prevent replay / race attacks
-    this.ctx.storage.sql.exec('DELETE FROM active_runs WHERE run_id = ?', runId);
+    // Consume single-use run token atomically
+    this.ctx.storage.sql.exec('DELETE FROM active_runs_v2 WHERE run_id = ?', runId);
 
     const nickKey = nick.toLowerCase();
+    if (run.game_id !== gameId) {
+      return json({ saved: false, code: 'game_mismatch', error: 'Game does not match session.' }, 403);
+    }
     if (run.nick_key !== nickKey) {
       return json({ saved: false, code: 'nick_mismatch', error: 'Nickname does not match run session.' }, 403);
     }
@@ -299,7 +345,6 @@ export class LeaderboardDO extends DurableObject {
       return json({ saved: false, code: 'ip_mismatch', error: 'Session origin mismatch.' }, 403);
     }
 
-    // Reject synthetic untrusted DOM input injection
     if (Number(body.untrustedInputs || 0) > 0) {
       return json({ saved: false, code: 'untrusted_input', error: 'Automated input detected.' }, 403);
     }
@@ -312,7 +357,6 @@ export class LeaderboardDO extends DurableObject {
       return json({ saved: false, code: 'invalid_inputs', error: 'Invalid replay log.' }, 400);
     }
 
-    // Wall-clock timing guard against fast-forward and slow-motion speedhacks
     const realElapsedMs = Math.max(0, now - Number(run.started_at));
     const simMs = (ticks / 60) * 1000;
 
@@ -320,16 +364,14 @@ export class LeaderboardDO extends DurableObject {
       return json({ saved: false, code: 'speedhack_fast', error: 'Run speed anomaly detected.' }, 403);
     }
     if (simMs >= 4000 && realElapsedMs > simMs * 1.28 + 4500) {
-      return json({ saved: false, code: 'speedhack_slow', error: 'Run timing anomaly detected (paused/slow-mo).' }, 403);
+      return json({ saved: false, code: 'speedhack_slow', error: 'Run timing anomaly detected.' }, 403);
     }
 
-    // Authoritative server-side 60 Hz deterministic replay verification
-    const replay = verifyReplay(Number(run.seed) >>> 0, ticks, body.inputs as InputSpan[]);
+    const replay = verifyForGame(gameId, Number(run.seed) >>> 0, ticks, body.inputs as InputSpan[]);
     if (!replay.ok) {
       return json({ saved: false, code: replay.reason, error: 'Replay verification failed.' }, 403);
     }
 
-    // Detect client-side memory tampering (deterministic sim matches within <= 2 pts)
     if (body.clientScore !== undefined) {
       const claimed = Math.floor(Number(body.clientScore));
       if (!Number.isFinite(claimed) || Math.abs(claimed - replay.score) > 2) {
@@ -347,7 +389,7 @@ export class LeaderboardDO extends DurableObject {
     }
 
     const existing = this.ctx.storage.sql
-      .exec('SELECT score FROM scores WHERE nick_key = ?', nickKey)
+      .exec('SELECT score FROM game_scores WHERE game_id = ? AND nick_key = ?', gameId, nickKey)
       .toArray()[0] as { score?: number } | undefined;
 
     const prevScore = existing ? Number(existing.score) : 0;
@@ -355,7 +397,8 @@ export class LeaderboardDO extends DurableObject {
 
     if (!existing) {
       this.ctx.storage.sql.exec(
-        'INSERT INTO scores (nick_key, nick, score, updated_at) VALUES (?, ?, ?, ?)',
+        'INSERT INTO game_scores (game_id, nick_key, nick, score, updated_at) VALUES (?, ?, ?, ?, ?)',
+        gameId,
         nickKey,
         nick,
         verifiedScore,
@@ -363,33 +406,40 @@ export class LeaderboardDO extends DurableObject {
       );
     } else if (improved) {
       this.ctx.storage.sql.exec(
-        'UPDATE scores SET nick = ?, score = ?, updated_at = ? WHERE nick_key = ?',
+        'UPDATE game_scores SET nick = ?, score = ?, updated_at = ? WHERE game_id = ? AND nick_key = ?',
         nick,
         verifiedScore,
         now,
+        gameId,
         nickKey,
       );
     }
 
     this.ctx.storage.sql.exec(
-      `DELETE FROM scores WHERE nick_key NOT IN (
-        SELECT nick_key FROM scores ORDER BY score DESC, updated_at ASC LIMIT ?
+      `DELETE FROM game_scores WHERE game_id = ? AND nick_key NOT IN (
+        SELECT nick_key FROM game_scores WHERE game_id = ? ORDER BY score DESC, updated_at ASC LIMIT ?
       )`,
+      gameId,
+      gameId,
       STORE_LIMIT,
     );
 
     const bestScore = Math.max(prevScore, verifiedScore);
     const rankRow = this.ctx.storage.sql
       .exec(
-        `SELECT COUNT(*) + 1 AS rank FROM scores
-         WHERE score > ? OR (score = ? AND updated_at < (SELECT updated_at FROM scores WHERE nick_key = ?))`,
+        `SELECT COUNT(*) + 1 AS rank FROM game_scores
+         WHERE game_id = ? AND (score > ? OR (score = ? AND updated_at < (
+           SELECT updated_at FROM game_scores WHERE game_id = ? AND nick_key = ?
+         )))`,
+        gameId,
         bestScore,
         bestScore,
+        gameId,
         nickKey,
       )
       .toArray()[0] as { rank?: number } | undefined;
 
-    const snapshot = this.getSnapshot();
+    const snapshot = this.getSnapshot(gameId);
     return json({
       saved: true,
       verified: true,
@@ -413,7 +463,16 @@ export class LeaderboardDO extends DurableObject {
     }
 
     if (url.pathname === '/api/leaderboard' || url.pathname === '/api/leaderboard/') {
-      if (request.method === 'GET') return json(this.getSnapshot());
+      if (request.method === 'GET') {
+        if (url.searchParams.get('all') === '1') {
+          const games: Record<string, ReturnType<LeaderboardDO['getSnapshot']>> = {};
+          for (const g of VALID_GAMES) games[g] = this.getSnapshot(g);
+          return json({ games });
+        }
+        const gameId = parseGameId(url.searchParams.get('game'));
+        if (!gameId) return json({ error: 'Unknown game.' }, 400);
+        return json(this.getSnapshot(gameId));
+      }
       if (request.method === 'POST') return this.handleScoreSubmit(request, ipHash);
       return json({ error: 'Method not allowed.' }, 405);
     }

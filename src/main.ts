@@ -10,11 +10,14 @@ import '@fontsource/dela-gothic-one/latin-400.css';
 import { RetroScene } from './scene';
 import { Synthwave, TRACKS } from './audio';
 import { NeonDriftGame } from './game';
+import { ArcadeRoomScene } from './arcade-room';
+import { CABINETS, isPlayableGameId, type CabinetId, type PlayableGameId } from './arcade-catalog';
 import {
   escapeHtml,
-  fetchLeaderboard,
+  fetchAllLeaderboards,
   getStoredNick,
   submitLeaderboardReplay,
+  type AllLeaderboards,
   type LeaderboardSnapshot,
   type RunReplayPayload,
 } from './leaderboard';
@@ -607,7 +610,19 @@ const COMMANDS: Record<string, { run: (args: string[]) => void | Promise<void> }
       print(T().terminal.inserting(p.title)); setTimeout(() => openTV(p), 350);
     },
   },
-  jogar: { run: () => { print(T().terminal.loadingGame); setTimeout(openGame, 250); } },
+  jogar: {
+    run: (a) => {
+      const q = (a[0] || '').toLowerCase();
+      let target: PlayableGameId = isPlayableGameId(selectedCabinet) ? selectedCabinet : 'neondrift';
+      if (q.startsWith('inv') || q === '2') target = 'invaders';
+      else if (q.startsWith('br') || q.startsWith('ark') || q === '3') target = 'breaker';
+      else if (q.startsWith('dr') || q === '1') target = 'neondrift';
+      const meta = CABINETS.find((c) => c.id === target)!;
+      print(`🕹️  ${meta.title}...`);
+      selectCabinet(target);
+      setTimeout(() => openGame(target), 250);
+    },
+  },
   email: { run: () => { print(`<a href="mailto:${profile.email}">${profile.email}</a>`); location.href = `mailto:${profile.email}`; } },
   github: { run: () => { print(`<a href="${profile.github}" target="_blank" rel="noopener">${profile.github}</a>`); window.open(profile.github, '_blank', 'noopener'); } },
   musica: {
@@ -666,19 +681,28 @@ input.addEventListener('keydown', async (e) => {
 });
 $('#terminal').addEventListener('click', () => input.focus({ preventScroll: true }));
 
-/* ================= ARCADE 3D GAME + GLOBAL LEADERBOARD ================= */
+/* ================= 3D FLIPERAMA HALL + MULTI-GAME LEADERBOARDS ================= */
 const arcadeHi = $('#arcade-hi');
 const arcadeChampVal = $('#arcade-champ-val');
 const arcadeRankCount = $('#arcade-rank-count');
 const arcadeRankBody = $('#arcade-rank-body');
+const cabTabsEl = $('#cab-tabs');
+const arcadeDeckEl = $('#arcade-deck');
+const hallCounterEl = $('#hall-counter');
+const hallFocusTagEl = $('#hall-focus-tag');
+const hallFocusTitleEl = $('#hall-focus-title');
+const cabGenreEl = $('#cab-genre');
+const arcadeCtaBtn = $<HTMLButtonElement>('#arcade-cta');
 const gTop1 = $('#g-top1');
 const gTitleChamp = $('#g-title-champ');
 const gOverRankStatus = $('#g-over-rank-status');
 const gOverBoard = $('#g-over-board');
 const gOverBoardBody = $('#g-over-board-body');
 
+let selectedCabinet: CabinetId = 'neondrift';
 let lbStatus: 'loading' | 'ready' | 'offline' = 'loading';
-let lbData: LeaderboardSnapshot | null = null;
+let lbAll: AllLeaderboards | null = null;
+let arcadeRoom: ArcadeRoomScene | null = null;
 
 function formatRankRows(entries: LeaderboardSnapshot['top'], maxRows: number): string {
   const me = getStoredNick().toLowerCase();
@@ -701,56 +725,157 @@ function formatRankRows(entries: LeaderboardSnapshot['top'], maxRows: number): s
     .join('');
 }
 
-function renderLeaderboard() {
+function getGameSnapshot(gameId: PlayableGameId): LeaderboardSnapshot | null {
+  return lbAll?.[gameId] ?? null;
+}
+
+function renderCabinetTabs() {
+  cabTabsEl.innerHTML = CABINETS.map((c) => {
+    const sel = c.id === selectedCabinet;
+    const badge = c.playable ? c.num : 'SOON';
+    return `<button type="button" role="tab" id="cab-tab-${c.id}" class="cab-tab${c.playable ? '' : ' is-soon'}"
+      style="--cab-a:${c.accent};--cab-b:${c.accent2}"
+      aria-selected="${sel}" tabindex="${sel ? '0' : '-1'}" data-cab="${c.id}">
+      <span class="cab-tab-num pixel">${badge}</span>
+      <span class="cab-tab-ico" aria-hidden="true">${c.icon}</span>
+      <span class="cab-tab-name">${c.title}</span>
+    </button>`;
+  }).join('');
+
+  $$<HTMLButtonElement>('.cab-tab', cabTabsEl).forEach((btn, idx, list) => {
+    btn.addEventListener('click', () => {
+      synth.sfx('click');
+      selectCabinet(btn.dataset.cab as CabinetId);
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+      e.preventDefault();
+      let nextIdx = idx;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % list.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + list.length) % list.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = list.length - 1;
+      const nextBtn = list[nextIdx];
+      nextBtn.focus();
+      selectCabinet(nextBtn.dataset.cab as CabinetId);
+    });
+  });
+}
+
+function renderCabinetDeck() {
   const a = T().arcade;
+  const idx = Math.max(0, CABINETS.findIndex((c) => c.id === selectedCabinet));
+  const meta = CABINETS[idx];
+  const copy = a.games[meta.id];
+
+  hallCounterEl.textContent = `${meta.num} / 0${CABINETS.length}`;
+  hallFocusTagEl.textContent = `CABINET ${meta.num} · ${meta.jp}`;
+  hallFocusTitleEl.textContent = meta.title;
+  arcadeDeckEl.setAttribute('aria-labelledby', `cab-tab-${meta.id}`);
+  arcadeDeckEl.style.setProperty('--cab-a', meta.accent);
+  arcadeDeckEl.style.setProperty('--cab-b', meta.accent2);
+
+  cabGenreEl.textContent = copy.genre;
+  $('#arcade-lead').innerHTML = copy.lead;
+  $('#arcade-keys').innerHTML = copy.keys.map((k) => `<li>${k}</li>`).join('');
+  $('#arcade-rank-title').textContent = `👑 ${a.rankTitle} // ${meta.title}`;
+
+  if (meta.playable && isPlayableGameId(meta.id)) {
+    arcadeHi.textContent = String(game.getHighScore(meta.id)).padStart(6, '0');
+    arcadeCtaBtn.disabled = false;
+    arcadeCtaBtn.textContent = a.cta;
+  } else {
+    arcadeHi.textContent = '------';
+    arcadeCtaBtn.disabled = true;
+    arcadeCtaBtn.textContent = a.ctaSoon;
+  }
+
+  // Update tab selection state without rebuilding DOM when possible
+  $$<HTMLButtonElement>('.cab-tab', cabTabsEl).forEach((btn) => {
+    const sel = btn.dataset.cab === selectedCabinet;
+    btn.setAttribute('aria-selected', String(sel));
+    btn.tabIndex = sel ? 0 : -1;
+    if (sel) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+
+  renderLeaderboard();
+}
+
+function renderStageLeaderboard(gameId: PlayableGameId) {
+  const a = T().arcade;
+  const snap = getGameSnapshot(gameId);
   if (lbStatus === 'loading') {
-    arcadeChampVal.textContent = '...';
-    arcadeRankCount.textContent = '';
-    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankLoading}</td></tr>`;
     gTop1.textContent = '...';
-    gTitleChamp.textContent = `👑 #1 GLOBAL: ...`;
+    gTitleChamp.textContent = '👑 #1 GLOBAL: ...';
     gOverBoard.hidden = true;
     return;
   }
-
-  if (lbStatus === 'offline' || !lbData) {
-    arcadeChampVal.textContent = `👑 ${a.champEmpty}`;
-    arcadeRankCount.textContent = '';
-    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankOffline}</td></tr>`;
+  if (lbStatus === 'offline' || !snap) {
     gTop1.textContent = '—';
     gTitleChamp.textContent = `👑 #1 GLOBAL: ${a.champEmpty}`;
     gOverBoard.hidden = true;
     return;
   }
-
-  const champ = lbData.champion;
-  if (champ) {
-    const scoreStr = String(champ.score).padStart(6, '0');
-    arcadeChampVal.textContent = `👑 ${champ.nick} · ${scoreStr}`;
-    gTop1.textContent = `${champ.nick} · ${champ.score}`;
-    gTitleChamp.textContent = `👑 #1 GLOBAL: ${champ.nick} — ${scoreStr}`;
+  if (snap.champion) {
+    const s = String(snap.champion.score).padStart(6, '0');
+    gTop1.textContent = `${snap.champion.nick} · ${snap.champion.score}`;
+    gTitleChamp.textContent = `👑 #1 GLOBAL: ${snap.champion.nick} — ${s}`;
   } else {
-    arcadeChampVal.textContent = `👑 ${a.champEmpty}`;
     gTop1.textContent = '—';
     gTitleChamp.textContent = `👑 #1 GLOBAL: ${a.champEmpty}`;
   }
-
-  arcadeRankCount.textContent = lbData.totalPlayers > 0 ? a.playersCount(lbData.totalPlayers) : '';
-
-  if (lbData.top.length === 0) {
-    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankEmpty}</td></tr>`;
+  if (snap.top.length === 0) {
     gOverBoard.hidden = true;
   } else {
-    arcadeRankBody.innerHTML = formatRankRows(lbData.top, 10);
-    gOverBoardBody.innerHTML = formatRankRows(lbData.top, 5);
+    gOverBoardBody.innerHTML = formatRankRows(snap.top, 5);
     gOverBoard.hidden = false;
   }
 }
 
+function renderLeaderboard() {
+  const a = T().arcade;
+  renderStageLeaderboard(game.getActiveGame());
+
+  if (!isPlayableGameId(selectedCabinet)) {
+    arcadeChampVal.textContent = `🔒 ${a.champSoon}`;
+    arcadeRankCount.textContent = '';
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankSoon}</td></tr>`;
+    return;
+  }
+
+  const snap = getGameSnapshot(selectedCabinet);
+  if (lbStatus === 'loading') {
+    arcadeChampVal.textContent = '...';
+    arcadeRankCount.textContent = '';
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankLoading}</td></tr>`;
+    return;
+  }
+  if (lbStatus === 'offline' || !snap) {
+    arcadeChampVal.textContent = `👑 ${a.champEmpty}`;
+    arcadeRankCount.textContent = '';
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankOffline}</td></tr>`;
+    return;
+  }
+
+  if (snap.champion) {
+    const scoreStr = String(snap.champion.score).padStart(6, '0');
+    arcadeChampVal.textContent = `👑 ${snap.champion.nick} · ${scoreStr}`;
+  } else {
+    arcadeChampVal.textContent = `👑 ${a.champEmpty}`;
+  }
+
+  arcadeRankCount.textContent = snap.totalPlayers > 0 ? a.playersCount(snap.totalPlayers) : '';
+  if (snap.top.length === 0) {
+    arcadeRankBody.innerHTML = `<tr><td colspan="3" class="rank-empty mono">${a.rankEmpty}</td></tr>`;
+  } else {
+    arcadeRankBody.innerHTML = formatRankRows(snap.top, 10);
+  }
+}
+
 async function refreshLeaderboard() {
-  const data = await fetchLeaderboard();
+  const data = await fetchAllLeaderboards();
   if (data) {
-    lbData = data;
+    lbAll = data;
     lbStatus = 'ready';
   } else if (lbStatus === 'loading') {
     lbStatus = 'offline';
@@ -758,9 +883,27 @@ async function refreshLeaderboard() {
   renderLeaderboard();
 }
 
+function selectCabinet(id: CabinetId) {
+  selectedCabinet = id;
+  arcadeRoom?.select(id);
+  renderCabinetDeck();
+}
+
+function stepCabinet(delta: number) {
+  synth.sfx('click');
+  const idx = Math.max(0, CABINETS.findIndex((c) => c.id === selectedCabinet));
+  const next = CABINETS[(idx + delta + CABINETS.length) % CABINETS.length];
+  selectCabinet(next.id);
+}
+
+$('#hall-prev').addEventListener('click', () => stepCabinet(-1));
+$('#hall-next').addEventListener('click', () => stepCabinet(1));
+
 const game = new NeonDriftGame($('#arcade-stage'), {
   onSfx: (k) => synth.gameSfx(k),
-  onScoreChange: (hi) => { arcadeHi.textContent = String(hi).padStart(6, '0'); },
+  onScoreChange: (gameId, hi) => {
+    if (selectedCabinet === gameId) arcadeHi.textContent = String(hi).padStart(6, '0');
+  },
   onRunEnd: async (payload: RunReplayPayload) => {
     const a = T().arcade;
     if (!payload.nick || payload.clientScore < 1) {
@@ -779,7 +922,15 @@ const game = new NeonDriftGame($('#arcade-stage'), {
       gOverRankStatus.textContent = res.rejected ? a.rankRejected : a.rankError;
       return;
     }
-    lbData = res.snapshot;
+    if (lbAll) lbAll[payload.game] = res.snapshot;
+    else {
+      lbAll = {
+        neondrift: { game: 'neondrift', top: [], champion: null, totalPlayers: 0 },
+        invaders: { game: 'invaders', top: [], champion: null, totalPlayers: 0 },
+        breaker: { game: 'breaker', top: [], champion: null, totalPlayers: 0 },
+        [payload.game]: res.snapshot,
+      };
+    }
     lbStatus = 'ready';
     renderLeaderboard();
     if (res.entry.rank === 1 && res.improved) {
@@ -793,24 +944,45 @@ const game = new NeonDriftGame($('#arcade-stage'), {
   onClose: () => {
     document.body.classList.remove('in-game');
     scene?.setPaused(false);
+    arcadeRoom?.setPaused(false);
     void refreshLeaderboard();
   },
 });
-arcadeHi.textContent = String(game.getHighScore()).padStart(6, '0');
-void refreshLeaderboard();
 
-function openGame() {
+function openGame(target?: PlayableGameId) {
+  const gameId = target ?? (isPlayableGameId(selectedCabinet) ? selectedCabinet : null);
+  if (!gameId) return;
   synth.sfx('click');
   setDeckOpen(false);
   scene?.setPaused(true);
+  arcadeRoom?.setPaused(true);
   document.body.classList.add('in-game');
   gOverRankStatus.textContent = '';
   game.setVapor(vapor);
   game.setLang(lang);
-  game.open();
+  game.open(gameId);
+  renderStageLeaderboard(gameId);
   void refreshLeaderboard();
 }
-$$('[data-play-game]').forEach((b) => b.addEventListener('click', openGame));
+
+try {
+  arcadeRoom = new ArcadeRoomScene($<HTMLCanvasElement>('#arcade-room-canvas'), {
+    onSelect: (id) => {
+      synth.sfx('click');
+      selectCabinet(id);
+    },
+    onLaunch: (id) => {
+      if (isPlayableGameId(id)) openGame(id);
+    },
+  });
+} catch {
+  /* WebGL fallback if unavailable */
+}
+
+renderCabinetTabs();
+renderCabinetDeck();
+void refreshLeaderboard();
+arcadeCtaBtn.addEventListener('click', () => openGame());
 
 /* ================= APPLY LANGUAGE (PT-BR ↔ EN) ================= */
 const langBtn = $<HTMLButtonElement>('#btn-lang');
@@ -838,6 +1010,7 @@ function applyLang(next: Lang, notify = false, initial = false) {
   // Hero & section headings
   $('#hero-sub').innerHTML = c.hero.sub;
   $('#cta-projects').textContent = c.hero.ctaProjects;
+  $('#cta-arcade').textContent = c.hero.ctaArcade;
   $('#cta-contact').textContent = c.hero.ctaContact;
   const setTitle = (id: string, text: string) => { const el = $(id); el.textContent = text; el.dataset.text = text; };
   setTitle('#sec-sobre', c.sections.sobre);
@@ -846,14 +1019,12 @@ function applyLang(next: Lang, notify = false, initial = false) {
   setTitle('#sec-arcade', c.sections.arcade);
   setTitle('#sec-contato', c.sections.contato);
 
-  // Leads & Arcade
+  // Leads & Arcade Fliperama
   $('#stack-lead').innerHTML = c.stack.lead;
   $('#proj-lead').innerHTML = c.projects.lead;
-  $('#arcade-lead').innerHTML = c.arcade.lead;
-  $('#arcade-keys').innerHTML = `<li>${c.arcade.key1}</li><li>${c.arcade.key2}</li><li>${c.arcade.key3}</li>`;
-  $('#arcade-cta').textContent = c.arcade.cta;
+  $('#arcade-hall-lead').innerHTML = c.arcade.hallLead;
+  $('#hall-badge').textContent = c.arcade.hallBadge;
   $('#arcade-champ-label').textContent = c.arcade.champLabel;
-  $('#arcade-rank-title').textContent = `👑 ${c.arcade.rankTitle}`;
   $('#arcade-rank-caption').textContent = c.arcade.rankCaption;
   $('#rank-col-pos').textContent = c.arcade.colPos;
   $('#rank-col-pilot').textContent = c.arcade.colPilot;
@@ -862,12 +1033,10 @@ function applyLang(next: Lang, notify = false, initial = false) {
   $('#g-nick-hint').textContent = c.arcade.nickHint;
   $<HTMLInputElement>('#g-nick').placeholder = c.arcade.nickPlaceholder;
   $('#g-nick-error-text').textContent = c.arcade.nickError;
-  $('#g-hint').textContent = c.arcade.hint;
   $('#g-exit').textContent = c.arcade.exit;
-  $('#g-shield').textContent = c.arcade.shield;
   $('#g-retry').textContent = c.arcade.retry;
   $('#g-exit-over').textContent = c.arcade.back;
-  renderLeaderboard();
+  renderCabinetDeck();
 
   // Footer
   $('#footer-copy').innerHTML = c.footer;
@@ -954,6 +1123,7 @@ function applyVapor(on: boolean, notify = false) {
   themeBtn.setAttribute('aria-pressed', String(vapor));
   localStorage.setItem('theme', vapor ? 'vapor' : 'synth');
   scene?.setPalette(vapor ? 'vapor' : 'synth');
+  arcadeRoom?.setVapor(vapor);
   game.setVapor(vapor);
   if (notify) {
     synth.sfx('click');
