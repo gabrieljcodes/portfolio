@@ -14,8 +14,9 @@ import {
   escapeHtml,
   fetchLeaderboard,
   getStoredNick,
-  submitLeaderboardScore,
+  submitLeaderboardReplay,
   type LeaderboardSnapshot,
+  type RunReplayPayload,
 } from './leaderboard';
 import { profile, stack, projects, categories, contactIcons, type Icon, type Project } from './data';
 import { i18n, type Lang } from './i18n';
@@ -760,20 +761,25 @@ async function refreshLeaderboard() {
 const game = new NeonDriftGame($('#arcade-stage'), {
   onSfx: (k) => synth.gameSfx(k),
   onScoreChange: (hi) => { arcadeHi.textContent = String(hi).padStart(6, '0'); },
-  onRunEnd: async (score, nick) => {
+  onRunEnd: async (payload: RunReplayPayload) => {
     const a = T().arcade;
-    if (!nick || score < 1) {
+    if (!payload.nick || payload.clientScore < 1) {
       gOverRankStatus.textContent = '';
+      return;
+    }
+    if (!payload.runId) {
+      gOverRankStatus.textContent = a.rankOffline;
+      gOverRankStatus.classList.remove('is-champ');
       return;
     }
     gOverRankStatus.textContent = a.savingRank;
     gOverRankStatus.classList.remove('is-champ');
-    const res = await submitLeaderboardScore(nick, score);
-    if (!res) {
-      gOverRankStatus.textContent = a.rankError;
+    const res = await submitLeaderboardReplay(payload);
+    if (!res.ok) {
+      gOverRankStatus.textContent = res.rejected ? a.rankRejected : a.rankError;
       return;
     }
-    lbData = { top: res.top, champion: res.champion, totalPlayers: res.totalPlayers };
+    lbData = res.snapshot;
     lbStatus = 'ready';
     renderLeaderboard();
     if (res.entry.rank === 1 && res.improved) {

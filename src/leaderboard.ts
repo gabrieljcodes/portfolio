@@ -1,3 +1,5 @@
+import type { InputSpan } from '../shared/sim';
+
 export type LeaderboardEntry = {
   rank: number;
   nick: string;
@@ -11,18 +13,37 @@ export type LeaderboardSnapshot = {
   totalPlayers: number;
 };
 
-export type SubmitScoreResult = LeaderboardSnapshot & {
-  saved: boolean;
-  improved: boolean;
-  entry: {
-    nick: string;
-    score: number;
-    rank: number;
-  };
+export type VerifiedRunSession = {
+  runId: string;
+  seed: number;
 };
 
+export type RunReplayPayload = {
+  runId: string | null;
+  nick: string;
+  clientScore: number;
+  ticks: number;
+  inputs: InputSpan[];
+  untrustedInputs: number;
+};
+
+export type SubmitScoreOutcome =
+  | {
+      ok: true;
+      verified: boolean;
+      improved: boolean;
+      entry: { nick: string; score: number; rank: number };
+      snapshot: LeaderboardSnapshot;
+    }
+  | {
+      ok: false;
+      rejected: boolean;
+      code: string;
+    };
+
 const NICK_KEY = 'neondrift_nick';
-const API_URL = '/api/leaderboard';
+const API_LEADERBOARD = '/api/leaderboard';
+const API_RUN_START = '/api/run/start';
 const NICK_RE = /^[A-Za-z0-9_.\- ]{2,14}$/;
 
 export function sanitizeNick(raw: string): string {
@@ -68,7 +89,7 @@ export async function fetchLeaderboard(): Promise<LeaderboardSnapshot | null> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(API_URL, {
+    const res = await fetch(API_LEADERBOARD, {
       method: 'GET',
       headers: { accept: 'application/json' },
       cache: 'no-store',
@@ -88,31 +109,87 @@ export async function fetchLeaderboard(): Promise<LeaderboardSnapshot | null> {
   }
 }
 
-export async function submitLeaderboardScore(
-  nick: string,
-  score: number,
-): Promise<SubmitScoreResult | null> {
+export async function startVerifiedRun(nick: string): Promise<VerifiedRunSession | null> {
   const clean = sanitizeNick(nick);
-  const pts = Math.floor(score);
-  if (!isValidNick(clean) || !Number.isFinite(pts) || pts < 1) return null;
+  if (!isValidNick(clean)) return null;
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(API_URL, {
+    const timer = setTimeout(() => ctrl.abort(), 4500);
+    const res = await fetch(API_RUN_START, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         accept: 'application/json',
       },
-      body: JSON.stringify({ nick: clean, score: pts }),
+      body: JSON.stringify({ nick: clean }),
       signal: ctrl.signal,
     });
     clearTimeout(timer);
     if (!res.ok) return null;
-    const data = (await res.json()) as Partial<SubmitScoreResult>;
-    if (!data.saved || !Array.isArray(data.top) || !data.entry) return null;
-    return data as SubmitScoreResult;
+    const data = (await res.json()) as Partial<VerifiedRunSession>;
+    if (typeof data.runId !== 'string' || typeof data.seed !== 'number') return null;
+    return { runId: data.runId, seed: data.seed >>> 0 };
   } catch {
     return null;
+  }
+}
+
+export async function submitLeaderboardReplay(
+  payload: RunReplayPayload,
+): Promise<SubmitScoreOutcome> {
+  const clean = sanitizeNick(payload.nick);
+  if (!payload.runId || !isValidNick(clean) || payload.ticks < 1) {
+    return { ok: false, rejected: false, code: 'no_session' };
+  }
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    const res = await fetch(API_LEADERBOARD, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        runId: payload.runId,
+        nick: clean,
+        ticks: payload.ticks,
+        inputs: payload.inputs,
+        clientScore: Math.floor(payload.clientScore),
+        untrustedInputs: payload.untrustedInputs,
+      }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    const data = (await res.json().catch(() => ({}))) as {
+      saved?: boolean;
+      verified?: boolean;
+      improved?: boolean;
+      code?: string;
+      entry?: { nick: string; score: number; rank: number };
+      top?: LeaderboardEntry[];
+      champion?: { nick: string; score: number } | null;
+      totalPlayers?: number;
+    };
+    if (res.ok && data.saved && data.entry && Array.isArray(data.top)) {
+      return {
+        ok: true,
+        verified: Boolean(data.verified),
+        improved: Boolean(data.improved),
+        entry: data.entry,
+        snapshot: {
+          top: data.top,
+          champion: data.champion ?? null,
+          totalPlayers: Number(data.totalPlayers ?? data.top.length),
+        },
+      };
+    }
+    return {
+      ok: false,
+      rejected: res.status === 403,
+      code: data.code || `http_${res.status}`,
+    };
+  } catch {
+    return { ok: false, rejected: false, code: 'network' };
   }
 }
